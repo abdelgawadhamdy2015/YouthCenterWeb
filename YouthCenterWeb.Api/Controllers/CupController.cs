@@ -22,20 +22,45 @@ public class CupsController(ICupService cupService) : ApiControllerBase
     #region Cup CRUD
 
     [HttpGet]
-    public async Task<IActionResult> GetAll()
+    public async Task<IActionResult> GetAll(
+     [FromQuery] int pageNumber = 1,
+     [FromQuery] int pageSize = 10,
+     [FromQuery] CupStatus? status = null,
+     [FromQuery] double? lat = null,
+     [FromQuery] double? lng = null)
     {
+        int? centerScope = null;
         if (GetCurrentUserRole() == UserRole.Admin)
         {
-            var centerId = GetCurrentYouthCenter()
+            centerScope = GetCurrentYouthCenter()
                 ?? throw new BusinessException(
                     messageAr: "لا يمكن تحديد مركز الشباب الخاص بك.",
                     messageEn: "Your youth center could not be determined.");
-
-            return await GetByYouthCenter(centerId);
         }
 
-        var data = await _cupService.GetAllAsync();
-        return ApiResult(data);
+        var (items, total) = await _cupService.GetPagedAsync(new CupListQuery
+        {
+            PageNumber = pageNumber,
+            PageSize = pageSize,
+            Status = status,
+            YouthCenterId = centerScope,
+            Latitude = lat,
+            Longitude = lng
+        });
+
+        var list = items.ToList();
+        return Ok(new BaseResponse<List<CupDto>>
+        {
+            Result = 1,
+            Data = list,
+            DataCount = list.Count,
+            TotalCount = total,
+            Alert = new Alert
+            {
+                MessageAr = list.Count != 0 ? Messages.Data.FoundAr : Messages.Data.NoDataAr,
+                MessageEn = list.Count != 0 ? Messages.Data.FoundEn : Messages.Data.NoDataEn
+            }
+        });
     }
 
     [HttpGet("{id:int}")]

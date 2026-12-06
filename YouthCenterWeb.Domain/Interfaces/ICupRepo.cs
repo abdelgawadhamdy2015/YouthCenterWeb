@@ -1,4 +1,5 @@
 using YouthCenterWeb.YouthCenterWeb.Application.Common.Enums;
+using YouthCenterWeb.YouthCenterWeb.Application.DTOs.Cups;
 using YouthCenterWeb.YouthCenterWeb.Domain.Entities;
 
 namespace YouthCenterWeb.YouthCenterWeb.Domain.Interfaces;
@@ -107,6 +108,7 @@ public interface ICupRepo
     Task<Cup?> GetByIdForUpdateAsync(int cupId);
     Task DeleteTeamAsync(int teamId);
     Task ExecuteInTransactionAsync(Func<Task> operation);
+    Task<(List<Cup> Items, int Total)> GetPagedAsync(CupListQuery query);
 
 
 }

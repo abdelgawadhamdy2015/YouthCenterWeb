@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using YouthCenterWeb.YouthCenterWeb.Application.Common.Enums;
 using YouthCenterWeb.YouthCenterWeb.Application.Common.Exeptions;
 using YouthCenterWeb.YouthCenterWeb.Application.Common.Helpers;
+using YouthCenterWeb.YouthCenterWeb.Application.DTOs.Cups;
 using YouthCenterWeb.YouthCenterWeb.Domain.Entities;
 using YouthCenterWeb.YouthCenterWeb.Domain.Interfaces;
 using YouthCenterWeb.YouthCenterWeb.Infrastructure.Data;
@@ -428,8 +429,12 @@ public class CupRepo(AppDbContext context) : ICupRepo
 
         int advancing = cup.TeamsAdvancingPerGroup;
         var pairs = new List<(int A, int B)>();
-
-        if (groups.Count == 1)
+        if (cup.WildcardsAdvancing > 0)
+        {
+            var seeds = WildcardSeeder.Pick(ranked, advancing, cup.WildcardsAdvancing);
+            pairs.AddRange(WildcardSeeder.Pair(seeds).Select(p => (p.A.TeamId, p.B.TeamId)));
+        }
+        else if (groups.Count == 1)
         {
             pairs.Add((ranked[0][0].Id, ranked[0][1].Id));
         }
@@ -453,7 +458,7 @@ public class CupRepo(AppDbContext context) : ICupRepo
                 pairs.Add((ranked[i][0].Id, ranked[groups.Count - 1 - i][0].Id));
         }
 
-        int knockoutTeams = groups.Count * advancing;
+        int knockoutTeams = groups.Count * advancing + cup.WildcardsAdvancing;
         var firstRoundStage = knockoutTeams switch
         {
             2 => CupMatchStage.FinalMatch,
@@ -461,7 +466,8 @@ public class CupRepo(AppDbContext context) : ICupRepo
             8 => CupMatchStage.QuarterFinal,
             16 => CupMatchStage.RoundOf16,
             _ => CupMatchStage.RoundOf32
-        };
+        }
+;
 
         var firstRound = await _context.CupMatches
             .Where(m => m.CupId == cupId && m.GroupId == null && m.Stage == firstRoundStage)
@@ -500,6 +506,61 @@ public class CupRepo(AppDbContext context) : ICupRepo
         await _context.SaveChangesAsync();
     }
 
+    public async Task<(List<Cup> Items, int Total)> GetPagedAsync(CupListQuery q)
+    {
+        var baseQ = _context.Cups.AsNoTracking().AsQueryable();
+        if (q.Status != null)
+            baseQ = baseQ.Where(c => c.Status == q.Status);
+        if (q.YouthCenterId != null)
+            baseQ = baseQ.Where(c => c.YouthCenterActivity.YouthCenterId == q.YouthCenterId);
+
+        var total = await baseQ.CountAsync();
+        var page = Math.Max(1, q.PageNumber);
+        var size = Math.Clamp(q.PageSize, 1, 50);
+
+        List<int> ids;
+        if (q.Latitude != null && q.Longitude != null)
+        {
+            var points = await baseQ.Select(c => new
+            {
+                c.Id,
+                c.CreatedAt,
+                Lat = c.YouthCenterActivity.YouthCenter.Latitude,
+                Lng = c.YouthCenterActivity.YouthCenter.Longitude
+            }).ToListAsync();
+
+            ids = points
+                .OrderBy(p => p.Lat == null || p.Lng == null
+                    ? double.MaxValue
+                    : Haversine(q.Latitude.Value, q.Longitude.Value, p.Lat.Value, p.Lng.Value))
+                .ThenByDescending(p => p.CreatedAt)
+                .Skip((page - 1) * size).Take(size)
+                .Select(p => p.Id).ToList();
+        }
+        else
+        {
+            ids = await baseQ
+                .OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id)
+                .Skip((page - 1) * size).Take(size)
+                .Select(c => c.Id).ToListAsync();
+        }
+
+        var items = await WithRelation().Where(c => ids.Contains(c.Id)).ToListAsync();
+        var order = ids.Select((id, i) => (id, i)).ToDictionary(x => x.id, x => x.i);
+        return (items.OrderBy(c => order[c.Id]).ToList(), total);
+    }
+
+    private static double Haversine(double lat1, double lon1, double lat2, double lon2)
+    {
+        const double R = 6371000;
+        static double Rad(double d) => d * Math.PI / 180;
+        var dLat = Rad(lat2 - lat1);
+        var dLon = Rad(lon2 - lon1);
+        var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2) +
+                Math.Cos(Rad(lat1)) * Math.Cos(Rad(lat2)) *
+                Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
+        return 2 * R * Math.Asin(Math.Min(1, Math.Sqrt(a)));
+    }
     public async Task<int?> GetCupIdByTeamIdAsync(int teamId)
     {
         return await _context.CupTeams

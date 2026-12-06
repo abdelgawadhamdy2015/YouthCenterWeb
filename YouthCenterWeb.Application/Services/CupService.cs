@@ -975,6 +975,8 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
 
             match.ScheduledAt = scheduledAt;
             match.IsManuallyScheduled = true;
+            match.ReminderSentAt = null;
+
             if (match.Status == CupMatchStatus.Pending)
                 match.Status = CupMatchStatus.Scheduled;
             await _cupRepo.UpdateMatchAsync(match);
@@ -1450,6 +1452,13 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
         {
             throw new NotImplementedException();
         }
+
+        public async Task<(IEnumerable<CupDto> Items, int Total)> GetPagedAsync(CupListQuery query)
+        {
+            (IEnumerable<Cup> cups, int total) = await _cupRepo.GetPagedAsync(query);
+            return (_mapper.Map<IEnumerable<CupDto>>(cups), total);
+        }
         #endregion
+
     }
 }

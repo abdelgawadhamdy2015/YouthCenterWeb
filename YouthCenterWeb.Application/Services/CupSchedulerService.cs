@@ -95,6 +95,7 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
                 m.ScheduledAt = at;
                 m.Status = CupMatchStatus.Scheduled;
                 m.IsManuallyScheduled = false;
+                m.ReminderSentAt = null;
             }
 
             await cupRepo.UpdateMatchesAsync(plan.Select(p => p.Match).ToList());

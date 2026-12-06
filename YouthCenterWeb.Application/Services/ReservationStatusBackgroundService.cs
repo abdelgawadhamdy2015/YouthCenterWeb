@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using YouthCenterWeb.YouthCenterWeb.Application.Common.Enums;
 using YouthCenterWeb.YouthCenterWeb.Application.Common.helper;
 using YouthCenterWeb.YouthCenterWeb.Application.Interfaces;
 using YouthCenterWeb.YouthCenterWeb.Infrastructure.Data;
@@ -28,6 +29,7 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
                     // كل دقيقة
                     await repo.ExpireStaleLocksAsync();
                     await SendRemindersAsync(scope.ServiceProvider, context, ct);
+                    await SendMatchRemindersAsync(scope.ServiceProvider, context, ct);
                     // كل 10 دقايق
                     if (DateTime.UtcNow - _lastRolloverUtc >= RolloverEvery)
                     {
@@ -104,6 +106,53 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
                     body: $"حجزك في {center} ({activity}) يبدأ الساعة {r.StartTime:HH:mm}.",
                     type: "reservation",
                     targetId: r.Id);
+            }
+        }
+        private async Task SendMatchRemindersAsync(IServiceProvider sp, AppDbContext ctx, CancellationToken ct)
+        {
+            var lead = TimeSpan.FromMinutes(config.GetValue("Reminders:LeadMinutes", 120));
+            var now = CairoClock.Now;          // ScheduledAt متخزن بتوقيت القاهرة
+            var until = now.Add(lead);
+
+            var due = await ctx.CupMatches
+                .Include(m => m.Cup)
+                .Include(m => m.TeamA)
+                .Include(m => m.TeamB)
+                .Where(m => m.ReminderSentAt == null &&
+                            m.Status == CupMatchStatus.Scheduled &&
+                            m.TeamAId != null && m.TeamBId != null &&
+                            m.ScheduledAt != null &&
+                            m.ScheduledAt > now && m.ScheduledAt <= until)
+                .ToListAsync(ct);
+
+            if (due.Count == 0) return;
+            var notifier = sp.GetRequiredService<INotificationService>();
+
+            foreach (var m in due)
+            {
+                // نعلّم قبل الإرسال عشان الفشل ما يكرّرش كل دقيقة
+                m.ReminderSentAt = DateTime.UtcNow;
+                await ctx.SaveChangesAsync(ct);
+
+                var captains = new[] { m.TeamA?.CaptainUserId, m.TeamB?.CaptainUserId }
+                    .Where(x => x.HasValue).Select(x => x!.Value).Distinct();
+
+                foreach (var id in captains)
+                {
+                    try
+                    {
+                        await notifier.SendToUserAsync(
+                            userId: id,
+                            title: m.Cup.NameEn,
+                            body: $"مباراتك {m.TeamA!.TeamName} ضد {m.TeamB!.TeamName} تبدأ الساعة {m.ScheduledAt:HH:mm}.",
+                            type: "cup",
+                            targetId: m.CupId);
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogWarning(ex, "Match reminder failed for user {UserId}", id);
+                    }
+                }
             }
         }
     }
