@@ -50,4 +50,12 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Common.Enums
         Manual = 1,
         Automatic = 2
     }
+    public enum CupEventType
+    {
+        Goal = 1,
+        OwnGoal = 2,
+        Assist = 3,
+        YellowCard = 4,
+        RedCard = 5
+    }
 }

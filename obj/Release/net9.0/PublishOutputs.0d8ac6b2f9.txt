@@ -45,6 +45,7 @@
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/publish/Swashbuckle.AspNetCore.Swagger.dll
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/publish/Swashbuckle.AspNetCore.SwaggerGen.dll
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/publish/Swashbuckle.AspNetCore.SwaggerUI.dll
+/Users/taif/Desktop/ttech/web/YouthCenterWeb/publish/System.ClientModel.dll
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/publish/System.CodeDom.dll
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/publish/System.Composition.AttributedModel.dll
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/publish/System.Composition.Convention.dll

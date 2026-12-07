@@ -28,5 +28,13 @@ namespace YouthCenterWeb.YouthCenterWeb.Infrastructure.Hubs
             }
             await base.OnDisconnectedAsync(exception);
         }
+
+        public static string CupGroup(int cupId) => $"cup:{cupId}";
+
+        public async Task JoinCup(int cupId) =>
+            await Groups.AddToGroupAsync(Context.ConnectionId, CupGroup(cupId));
+
+        public async Task LeaveCup(int cupId) =>
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, CupGroup(cupId));
     }
 }

@@ -604,5 +604,79 @@ public class CupRepo(AppDbContext context) : ICupRepo
         await _context.SaveChangesAsync();
     }
 
+    public Task<CupPlayer?> GetPlayerByIdAsync(int id) =>
+        _context.CupPlayers.Include(p => p.Team).FirstOrDefaultAsync(p => p.Id == id);
 
+    public Task<List<CupPlayer>> GetPlayersByTeamAsync(int teamId) =>
+        _context.CupPlayers.AsNoTracking().Where(p => p.TeamId == teamId)
+            .OrderBy(p => p.ShirtNumber == null).ThenBy(p => p.ShirtNumber).ThenBy(p => p.Name)
+            .ToListAsync();
+
+    public Task<List<CupPlayer>> GetPlayersByCupAsync(int cupId) =>
+        _context.CupPlayers.AsNoTracking().Where(p => p.Team.CupId == cupId).ToListAsync();
+
+    public async Task<CupPlayer> CreatePlayerAsync(CupPlayer p)
+    {
+        await _context.CupPlayers.AddAsync(p);
+        await _context.SaveChangesAsync();
+        return p;
+    }
+
+    public async Task UpdatePlayerAsync(CupPlayer p)
+    {
+        _context.CupPlayers.Update(p);
+        await _context.SaveChangesAsync();
+    }
+
+    public async Task DeletePlayerAsync(int id)
+    {
+        var p = await _context.CupPlayers.FirstOrDefaultAsync(x => x.Id == id);
+        if (p is null) return;
+        _context.CupPlayers.Remove(p);
+        await _context.SaveChangesAsync();
+    }
+
+    public Task<bool> PlayerHasEventsAsync(int playerId) =>
+        _context.CupMatchEvents.AnyAsync(e => e.PlayerId == playerId || e.RelatedPlayerId == playerId);
+
+    public Task<List<CupMatchEvent>> GetEventsByMatchAsync(int matchId) =>
+        _context.CupMatchEvents.AsNoTracking()
+            .Include(e => e.Player).Include(e => e.RelatedPlayer)
+            .Where(e => e.MatchId == matchId)
+            .OrderBy(e => e.Minute == null).ThenBy(e => e.Minute).ThenBy(e => e.Id)
+            .ToListAsync();
+
+    public async Task ReplaceMatchEventsAsync(int matchId, IEnumerable<CupMatchEvent> events)
+    {
+        var old = _context.CupMatchEvents.Where(e => e.MatchId == matchId);
+        _context.CupMatchEvents.RemoveRange(old);
+        await _context.CupMatchEvents.AddRangeAsync(events);
+        await _context.SaveChangesAsync();
+    }
+
+    public async Task<List<TopScorerDto>> GetTopScorersAsync(int cupId, int take)
+    {
+        var rows = await _context.CupMatchEvents.AsNoTracking()
+            .Where(e => e.Match.CupId == cupId && e.PlayerId != null &&
+                        e.Type != CupEventType.OwnGoal &&
+                        e.Match.Status == CupMatchStatus.Completed)
+            .GroupBy(e => new { e.PlayerId, e.Player!.Name, e.TeamId, TeamName = e.Team.TeamName })
+            .Select(g => new TopScorerDto
+            {
+                PlayerId = g.Key.PlayerId!.Value,
+                PlayerName = g.Key.Name,
+                TeamId = g.Key.TeamId,
+                TeamName = g.Key.TeamName,
+                Goals = g.Count(e => e.Type == CupEventType.Goal),
+                Assists = g.Count(e => e.Type == CupEventType.Assist),
+                YellowCards = g.Count(e => e.Type == CupEventType.YellowCard),
+                RedCards = g.Count(e => e.Type == CupEventType.RedCard)
+            })
+            .Where(x => x.Goals > 0 || x.Assists > 0)
+            .OrderByDescending(x => x.Goals).ThenByDescending(x => x.Assists)
+            .ThenBy(x => x.YellowCards + x.RedCards * 3).ThenBy(x => x.PlayerName)
+            .Take(take)
+            .ToListAsync();
+        return rows;
+    }
 }

@@ -115,15 +115,15 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
             var until = now.Add(lead);
 
             var due = await ctx.CupMatches
-                .Include(m => m.Cup)
-                .Include(m => m.TeamA)
-                .Include(m => m.TeamB)
-                .Where(m => m.ReminderSentAt == null &&
-                            m.Status == CupMatchStatus.Scheduled &&
-                            m.TeamAId != null && m.TeamBId != null &&
-                            m.ScheduledAt != null &&
-                            m.ScheduledAt > now && m.ScheduledAt <= until)
-                .ToListAsync(ct);
+     .Include(m => m.Cup)
+     .Include(m => m.TeamA).ThenInclude(t => t!.Players)
+     .Include(m => m.TeamB).ThenInclude(t => t!.Players)
+                 .Where(m => m.ReminderSentAt == null &&
+                             m.Status == CupMatchStatus.Scheduled &&
+                             m.TeamAId != null && m.TeamBId != null &&
+                             m.ScheduledAt != null &&
+                             m.ScheduledAt > now && m.ScheduledAt <= until)
+                 .ToListAsync(ct);
 
             if (due.Count == 0) return;
             var notifier = sp.GetRequiredService<INotificationService>();
@@ -136,7 +136,12 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
 
                 var captains = new[] { m.TeamA?.CaptainUserId, m.TeamB?.CaptainUserId }
                     .Where(x => x.HasValue).Select(x => x!.Value).Distinct();
-
+                var recipients = new[] { m.TeamA, m.TeamB }
+                    .Where(t => t != null)
+                    .SelectMany(t => t!.Players.Where(p => p.UserId != null).Select(p => p.UserId!.Value)
+                        .Append(t.CaptainUserId ?? 0))
+                    .Where(id => id > 0)
+                    .Distinct();
                 foreach (var id in captains)
                 {
                     try

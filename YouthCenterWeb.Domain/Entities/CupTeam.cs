@@ -36,7 +36,7 @@ namespace YouthCenterWeb.YouthCenterWeb.Domain.Entities
         public int GoalsAgainst { get; set; } = 0;
         public int FairPlayPoints { get; set; }
         // ── Navigation ──────────────────────────────────────────────────────
-
+        public ICollection<CupPlayer> Players { get; set; } = new List<CupPlayer>();
         public ICollection<CupMatch> MatchesAsTeamA { get; set; } = new List<CupMatch>();
         public ICollection<CupMatch> MatchesAsTeamB { get; set; } = new List<CupMatch>();
         public ICollection<CupMatch> MatchesWon { get; set; } = new List<CupMatch>();

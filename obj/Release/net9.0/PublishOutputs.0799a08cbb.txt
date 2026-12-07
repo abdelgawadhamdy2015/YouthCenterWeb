@@ -1,12 +1,6 @@
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/bin/Release/net9.0/publish/YouthCenterWeb
-/Users/taif/Desktop/ttech/web/YouthCenterWeb/bin/Release/net9.0/publish/publish/web.config
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/bin/Release/net9.0/publish/appsettings.Development.json
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/bin/Release/net9.0/publish/appsettings.json
-/Users/taif/Desktop/ttech/web/YouthCenterWeb/bin/Release/net9.0/publish/publish/appsettings.Development.json
-/Users/taif/Desktop/ttech/web/YouthCenterWeb/bin/Release/net9.0/publish/publish/appsettings.json
-/Users/taif/Desktop/ttech/web/YouthCenterWeb/bin/Release/net9.0/publish/publish/YouthCenterWeb.deps.json
-/Users/taif/Desktop/ttech/web/YouthCenterWeb/bin/Release/net9.0/publish/publish/YouthCenterWeb.runtimeconfig.json
-/Users/taif/Desktop/ttech/web/YouthCenterWeb/bin/Release/net9.0/publish/publish/YouthCenterWeb.staticwebassets.endpoints.json
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/bin/Release/net9.0/publish/YouthCenterWeb.dll
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/bin/Release/net9.0/publish/YouthCenterWeb.deps.json
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/bin/Release/net9.0/publish/YouthCenterWeb.runtimeconfig.json
@@ -51,6 +45,7 @@
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/bin/Release/net9.0/publish/Swashbuckle.AspNetCore.Swagger.dll
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/bin/Release/net9.0/publish/Swashbuckle.AspNetCore.SwaggerGen.dll
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/bin/Release/net9.0/publish/Swashbuckle.AspNetCore.SwaggerUI.dll
+/Users/taif/Desktop/ttech/web/YouthCenterWeb/bin/Release/net9.0/publish/System.ClientModel.dll
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/bin/Release/net9.0/publish/System.CodeDom.dll
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/bin/Release/net9.0/publish/System.Composition.AttributedModel.dll
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/bin/Release/net9.0/publish/System.Composition.Convention.dll

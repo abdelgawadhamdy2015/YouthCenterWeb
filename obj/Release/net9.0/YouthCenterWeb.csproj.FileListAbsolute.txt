@@ -213,3 +213,4 @@
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/obj/Release/net9.0/YouthCenterWeb.pdb
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/obj/Release/net9.0/YouthCenterWeb.genruntimeconfig.cache
 /Users/taif/Desktop/ttech/web/YouthCenterWeb/obj/Release/net9.0/ref/YouthCenterWeb.dll
+/Users/taif/Desktop/ttech/web/YouthCenterWeb/bin/Release/net9.0/System.ClientModel.dll

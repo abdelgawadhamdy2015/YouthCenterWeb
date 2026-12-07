@@ -10,5 +10,6 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.DTOs.Cups
         public int? YellowCardsB { get; set; }
         public int? RedCardsA { get; set; }
         public int? RedCardsB { get; set; }
+        public List<MatchEventInputDto> Events { get; set; } = new List<MatchEventInputDto>();
     }
 }

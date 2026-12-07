@@ -80,5 +80,10 @@ public class CupProfile : Profile
             .ForMember(
                 d => d.WinnerName,
                 o => o.MapFrom(s => s.Winner != null ? s.Winner.TeamName : string.Empty));
+        CreateMap<CupPlayer, CupPlayerDto>();
+
+        CreateMap<CupMatchEvent, CupMatchEventDto>()
+            .ForMember(d => d.PlayerName, o => o.MapFrom(s => s.Player != null ? s.Player.Name : null))
+            .ForMember(d => d.RelatedPlayerName, o => o.MapFrom(s => s.RelatedPlayer != null ? s.RelatedPlayer.Name : null));
     }
 }

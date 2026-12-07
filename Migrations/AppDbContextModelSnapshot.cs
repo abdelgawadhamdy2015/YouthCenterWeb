@@ -295,6 +295,87 @@ namespace YouthCenterWeb.Migrations
                     b.ToTable("CupMatches", (string)null);
                 });
 
+            modelBuilder.Entity("YouthCenterWeb.YouthCenterWeb.Domain.Entities.CupMatchEvent", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("MatchId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("Minute")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("RelatedPlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TeamId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MatchId");
+
+                    b.HasIndex("RelatedPlayerId");
+
+                    b.HasIndex("TeamId");
+
+                    b.HasIndex("PlayerId", "Type");
+
+                    b.ToTable("CupMatchEvents", (string)null);
+                });
+
+            modelBuilder.Entity("YouthCenterWeb.YouthCenterWeb.Domain.Entities.CupPlayer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int?>("ShirtNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TeamId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("TeamId", "ShirtNumber")
+                        .IsUnique()
+                        .HasFilter("[ShirtNumber] IS NOT NULL");
+
+                    b.HasIndex("TeamId", "UserId")
+                        .IsUnique()
+                        .HasFilter("[UserId] IS NOT NULL");
+
+                    b.ToTable("CupPlayers", (string)null);
+                });
+
             modelBuilder.Entity("YouthCenterWeb.YouthCenterWeb.Domain.Entities.CupTeam", b =>
                 {
                     b.Property<int>("Id")
@@ -845,6 +926,57 @@ namespace YouthCenterWeb.Migrations
                     b.Navigation("Winner");
                 });
 
+            modelBuilder.Entity("YouthCenterWeb.YouthCenterWeb.Domain.Entities.CupMatchEvent", b =>
+                {
+                    b.HasOne("YouthCenterWeb.YouthCenterWeb.Domain.Entities.CupMatch", "Match")
+                        .WithMany("Events")
+                        .HasForeignKey("MatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("YouthCenterWeb.YouthCenterWeb.Domain.Entities.CupPlayer", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("YouthCenterWeb.YouthCenterWeb.Domain.Entities.CupPlayer", "RelatedPlayer")
+                        .WithMany()
+                        .HasForeignKey("RelatedPlayerId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("YouthCenterWeb.YouthCenterWeb.Domain.Entities.CupTeam", "Team")
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Match");
+
+                    b.Navigation("Player");
+
+                    b.Navigation("RelatedPlayer");
+
+                    b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("YouthCenterWeb.YouthCenterWeb.Domain.Entities.CupPlayer", b =>
+                {
+                    b.HasOne("YouthCenterWeb.YouthCenterWeb.Domain.Entities.CupTeam", "Team")
+                        .WithMany("Players")
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("YouthCenterWeb.YouthCenterWeb.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Team");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("YouthCenterWeb.YouthCenterWeb.Domain.Entities.CupTeam", b =>
                 {
                     b.HasOne("YouthCenterWeb.YouthCenterWeb.Domain.Entities.User", "CaptainUser")
@@ -962,6 +1094,11 @@ namespace YouthCenterWeb.Migrations
                     b.Navigation("Teams");
                 });
 
+            modelBuilder.Entity("YouthCenterWeb.YouthCenterWeb.Domain.Entities.CupMatch", b =>
+                {
+                    b.Navigation("Events");
+                });
+
             modelBuilder.Entity("YouthCenterWeb.YouthCenterWeb.Domain.Entities.CupTeam", b =>
                 {
                     b.Navigation("MatchesAsTeamA");
@@ -969,6 +1106,8 @@ namespace YouthCenterWeb.Migrations
                     b.Navigation("MatchesAsTeamB");
 
                     b.Navigation("MatchesWon");
+
+                    b.Navigation("Players");
                 });
 
             modelBuilder.Entity("YouthCenterWeb.YouthCenterWeb.Domain.Entities.User", b =>

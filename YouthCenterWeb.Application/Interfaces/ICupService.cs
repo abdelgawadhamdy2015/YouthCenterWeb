@@ -116,4 +116,15 @@ UserRole callerRole, int callerYouthCenterId);
 
         Task RemoveTeamAsync(int cupId, int teamId, UserRole role, int callerYouthCenterId);
 
+        Task DeletePlayerAsync(
+        int playerId, int callerUserId, UserRole role, int callerYouthCenterId);
+
+        Task<CupPlayerDto> UpdatePlayerAsync(
+            int playerId, UpdatePlayerDto dto, int callerUserId, UserRole role, int callerYouthCenterId);
+        Task<CupPlayerDto> AddPlayerAsync(
+       int teamId, AddPlayerDto dto, int callerUserId, UserRole role, int callerYouthCenterId);
+        Task<IEnumerable<CupPlayerDto>> GetPlayersAsync(int teamId);
+        Task<IEnumerable<CupMatchEventDto>> GetMatchEventsAsync(int matchId);
+        Task<List<TopScorerDto>> GetTopScorersAsync(int cupId, int take = 20);
+
 }

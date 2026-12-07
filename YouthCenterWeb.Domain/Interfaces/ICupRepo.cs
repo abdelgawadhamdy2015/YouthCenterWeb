@@ -109,6 +109,18 @@ public interface ICupRepo
     Task DeleteTeamAsync(int teamId);
     Task ExecuteInTransactionAsync(Func<Task> operation);
     Task<(List<Cup> Items, int Total)> GetPagedAsync(CupListQuery query);
+    Task<CupPlayer?> GetPlayerByIdAsync(int playerId);
+    Task<List<CupPlayer>> GetPlayersByTeamAsync(int teamId);
+    Task<List<CupPlayer>> GetPlayersByCupAsync(int cupId);
+    Task<CupPlayer> CreatePlayerAsync(CupPlayer player);
+    Task UpdatePlayerAsync(CupPlayer player);
+    Task DeletePlayerAsync(int playerId);
+    Task<bool> PlayerHasEventsAsync(int playerId);
+
+    // Events
+    Task<List<CupMatchEvent>> GetEventsByMatchAsync(int matchId);
+    Task ReplaceMatchEventsAsync(int matchId, IEnumerable<CupMatchEvent> events);
+    Task<List<TopScorerDto>> GetTopScorersAsync(int cupId, int take);
 
 
 }

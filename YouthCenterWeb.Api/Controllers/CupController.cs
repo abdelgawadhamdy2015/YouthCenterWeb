@@ -284,7 +284,49 @@ public class CupsController(ICupService cupService) : ApiControllerBase
     }
 
     #endregion
+    #region Players
 
+    [HttpGet("teams/{teamId:int}/players")]
+    public async Task<IActionResult> GetPlayers(int teamId) =>
+        ApiResult(await _cupService.GetPlayersAsync(teamId));
+
+    [HttpPost("teams/{teamId:int}/players")]
+    public async Task<IActionResult> AddPlayer(int teamId, [FromBody] AddPlayerDto dto)
+    {
+        var data = await _cupService.AddPlayerAsync(
+            teamId, dto, GetCurrentUserId(), GetCurrentUserRole(), GetCurrentYouthCenter() ?? 0);
+        return ApiResult(data, "تمت إضافة اللاعب.", "Player added.");
+    }
+
+    [HttpPut("players/{playerId:int}")]
+    public async Task<IActionResult> UpdatePlayer(int playerId, [FromBody] UpdatePlayerDto dto)
+    {
+        var data = await _cupService.UpdatePlayerAsync(
+            playerId, dto, GetCurrentUserId(), GetCurrentUserRole(), GetCurrentYouthCenter() ?? 0);
+        return ApiResult(data, "تم تحديث اللاعب.", "Player updated.");
+    }
+
+    [HttpDelete("players/{playerId:int}")]
+    public async Task<IActionResult> DeletePlayer(int playerId)
+    {
+        await _cupService.DeletePlayerAsync(
+            playerId, GetCurrentUserId(), GetCurrentUserRole(), GetCurrentYouthCenter() ?? 0);
+        return Ok(ApiResultRaw("تم حذف اللاعب.", "Player removed."));
+    }
+
+    #endregion
+
+    #region Events & Stats
+
+    [HttpGet("matches/{matchId:int}/events")]
+    public async Task<IActionResult> GetMatchEvents(int matchId) =>
+        ApiResult(await _cupService.GetMatchEventsAsync(matchId));
+
+    [HttpGet("{cupId:int}/top-scorers")]
+    public async Task<IActionResult> GetTopScorers(int cupId, [FromQuery] int take = 20) =>
+        ApiResult(await _cupService.GetTopScorersAsync(cupId, take));
+
+    #endregion
     // ─────────────────────────────────────────────────────────────────────
     // PRIVATE HELPERS
     // ─────────────────────────────────────────────────────────────────────

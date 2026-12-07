@@ -20,6 +20,7 @@ using global::YouthCenterWeb.YouthCenterWeb.Infrastructure.Configurations;
 using Microsoft.Extensions.Options;
 using global::YouthCenterWeb.YouthCenterWeb.Infrastructure.PushNotification;
 using global::YouthCenterWeb.YouthCenterWeb.Application.Common.ICupScheduler;
+using global::YouthCenterWeb.YouthCenterWeb.Infrastructure.Hubs;
 
 public static class DependencyInjection
 {
@@ -97,7 +98,7 @@ public static class DependencyInjection
         services.AddScoped<ICupScheduler, CupSchedulerService>();
         services.AddHealthChecks()
             .AddCheck<FirebaseHealthCheck>("firebase");
-
+        services.AddScoped<ILiveUpdateNotifier, LiveUpdateNotifier>();
         // notification
         services.AddScoped<IUserNotificationRepo, UserNotificationRepo>();
         return services;
