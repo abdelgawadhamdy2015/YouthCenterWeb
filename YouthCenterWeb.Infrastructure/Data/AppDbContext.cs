@@ -19,7 +19,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<DeviceToken> DeviceTokens { get; set; }
     public DbSet<UserNotification> Notifications { get; set; }
     public DbSet<RefreshToken> RefreshTokens { get; set; }
-
+    public DbSet<CupPlayer> CupPlayers { get; set; }
+    public DbSet<CupMatchEvent> CupMatchEvents { get; set; }
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

@@ -1,6 +1,8 @@
 using AutoMapper;
 using YouthCenterWeb.YouthCenterWeb.Application.Common.Enums;
 using YouthCenterWeb.YouthCenterWeb.Application.Common.Exeptions;
+using YouthCenterWeb.YouthCenterWeb.Application.Common.helper;
+using YouthCenterWeb.YouthCenterWeb.Application.Common.Helpers;
 using YouthCenterWeb.YouthCenterWeb.Application.Common.ICupScheduler;
 using YouthCenterWeb.YouthCenterWeb.Application.DTOs.Cups;
 using YouthCenterWeb.YouthCenterWeb.Application.Interfaces;
@@ -18,20 +20,16 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
         IAvailabilityRepo availabilityRepo,
         IUserRepo userRepo,
         ICupScheduler scheduler,
+        ILiveUpdateNotifier liveNotifier,
         IMapper mapper) : ICupService
     {
         private readonly ICupRepo _cupRepo = cupRepo;
         private readonly IYouthCenterActivityRepo _activityRepo = youthCenterActivityRepo;
         private readonly IAvailabilityRepo _availabilityRepo = availabilityRepo;
         private readonly IMapper _mapper = mapper;
+        private const int MaxKnockoutTeams = 32;
 
-        private static readonly TimeZoneInfo CairoTz = ResolveCairoTz();
 
-        private static TimeZoneInfo ResolveCairoTz()
-        {
-            try { return TimeZoneInfo.FindSystemTimeZoneById("Africa/Cairo"); }
-            catch { return TimeZoneInfo.FindSystemTimeZoneById("Egypt Standard Time"); }
-        }
 
         // ─────────────────────────────────────────────────────────────────────
         // AUTHORIZATION HELPERS
@@ -165,7 +163,15 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
                         messageAr: "لم يتم العثور على البطولة المطلوبة.",
                         messageEn: "Cup not found.");
 
-            return _mapper.Map<CupDetailDto>(cup);
+            var dto = _mapper.Map<CupDetailDto>(cup);
+            foreach (var g in cup.Groups)
+            {
+                var order = StandingsRanker.Rank(g.Teams, g.Matches)
+                    .Select((t, i) => (t.Id, i)).ToDictionary(x => x.Id, x => x.i);
+                var gd = dto.Groups.First(x => x.Id == g.Id);
+                gd.Teams = gd.Teams.OrderBy(t => order[t.Id]).ToList();
+            }
+            return dto;
         }
 
         public async Task<IEnumerable<CupDto>> GetAllAsync()
@@ -205,10 +211,8 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
                     messageAr: "لم يتم العثور على المجموعة المطلوبة.",
                     messageEn: "Group not found.");
 
-            var standings = group.Teams
-                .OrderByDescending(t => t.Points)
-                .ThenByDescending(t => t.GoalsFor - t.GoalsAgainst);
 
+            var standings = StandingsRanker.Rank(group.Teams, group.Matches);
             return _mapper.Map<IEnumerable<CupStandingDto>>(standings);
         }
 
@@ -288,11 +292,8 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
             cup.CurrentTeamCount = 0;
             cup.CreatedAt = DateTime.UtcNow;
 
-            ValidateCupStructure(
-                dto.Format,
-                dto.MaxTeams,
-                dto.GroupSize,
-                dto.TeamsAdvancingPerGroup);
+            ValidateCupStructure(dto.Format, dto.MaxTeams, dto.GroupSize,
+     dto.TeamsAdvancingPerGroup, dto.WildcardsAdvancing);
 
             ValidateSchedule(cup);
 
@@ -378,16 +379,14 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
                     dto.TeamsAdvancingPerGroup ?? cup.TeamsAdvancingPerGroup;
                 var finalFormat = dto.Format ?? cup.Format;
 
-                ValidateCupStructure(
-                    finalFormat,
-                    finalMaxTeams,
-                    finalGroupSize,
-                    finalAdvancing);
-
+                var finalWild = dto.WildcardsAdvancing ?? cup.WildcardsAdvancing;
+                ValidateCupStructure(finalFormat, finalMaxTeams, finalGroupSize, finalAdvancing, finalWild);
                 cup.MaxTeams = finalMaxTeams;
                 cup.GroupSize = finalGroupSize;
                 cup.TeamsAdvancingPerGroup = finalAdvancing;
+                cup.WildcardsAdvancing = finalWild;
                 cup.Format = finalFormat;
+
             }
             else
             {
@@ -396,7 +395,7 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
                     (dto.GroupSize.HasValue && dto.GroupSize.Value != cup.GroupSize) ||
                     (dto.TeamsAdvancingPerGroup.HasValue &&
                      dto.TeamsAdvancingPerGroup.Value != cup.TeamsAdvancingPerGroup) ||
-                    (dto.Format.HasValue && dto.Format.Value != cup.Format);
+                    (dto.Format.HasValue && dto.Format.Value != cup.Format) || (dto.WildcardsAdvancing.HasValue && dto.WildcardsAdvancing.Value != cup.WildcardsAdvancing);
 
                 if (structureChanged)
                     throw new BusinessException(
@@ -646,10 +645,7 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
 
                 if (updatedCup.CurrentTeamCount == updatedCup.MaxTeams)
                 {
-                    await GenerateGroupsAsync(updatedCup.Id);
-                    await GenerateGroupMatchesAsync(updatedCup.Id);
-                    updatedCup.Status = CupStatus.GroupStage;
-                    await _cupRepo.UpdateAsync(updatedCup);
+                    await StartCompetitionAsync(updatedCup);
                     filled = true;
                 }
             });
@@ -731,12 +727,7 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
 
                 if (updatedCup.CurrentTeamCount == updatedCup.MaxTeams)
                 {
-                    await GenerateGroupsAsync(updatedCup.Id);
-                    await GenerateGroupMatchesAsync(updatedCup.Id);
-
-                    updatedCup.Status = CupStatus.GroupStage;
-                    await _cupRepo.UpdateAsync(updatedCup);
-
+                    await StartCompetitionAsync(updatedCup);
                     cupCompleted = true;
                 }
             });
@@ -848,6 +839,7 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
                     messageEn: "Scores cannot be negative.");
 
             int? winnerId = null;
+            var events = await BuildEventsAsync(match, dto);   // يتحقق ويحدّث الكروت في الـ dto
 
             // ── Group stage ───────────────────────────────────────────────────
             if (match.Stage == CupMatchStage.GroupStage)
@@ -856,12 +848,13 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
                     winnerId = match.TeamAId;
                 else if (dto.ScoreB > dto.ScoreA)
                     winnerId = match.TeamBId;
-
                 await _cupRepo.EnterMatchResultAsync(
                     matchId: matchId,
                     scoreA: dto.ScoreA,
                     scoreB: dto.ScoreB,
-                    winnerId: winnerId);
+                    penaltyScoreA: dto.PenaltyScoreA,
+                    penaltyScoreB: dto.PenaltyScoreB,
+                    winnerId: winnerId, yellowA: dto.YellowCardsA, yellowB: dto.YellowCardsB, redA: dto.RedCardsA, redB: dto.RedCardsB);
                 await UpdateStandings(match, dto);
 
                 var allDone = await _cupRepo.AllGroupMatchesCompletedAsync(match.CupId);
@@ -901,12 +894,12 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
                 }
 
                 await _cupRepo.EnterMatchResultAsync(
-                    matchId: matchId,
-                    scoreA: dto.ScoreA,
-                    scoreB: dto.ScoreB,
-                    penaltyScoreA: dto.PenaltyScoreA,
-                    penaltyScoreB: dto.PenaltyScoreB,
-                    winnerId: winnerId);
+                      matchId: matchId,
+                      scoreA: dto.ScoreA,
+                      scoreB: dto.ScoreB,
+                      penaltyScoreA: dto.PenaltyScoreA,
+                      penaltyScoreB: dto.PenaltyScoreB,
+                      winnerId: winnerId, yellowA: dto.YellowCardsA, yellowB: dto.YellowCardsB, redA: dto.RedCardsA, redB: dto.RedCardsB);
 
                 await _cupRepo.AdvanceWinnerToNextRoundAsync(
                     match.CupId, match.Round, match.MatchNumber, winnerId!.Value);
@@ -927,11 +920,21 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
                     await NotifyCupStatusChangeAsync(cup);
                 }
             }
-
+            await _cupRepo.ReplaceMatchEventsAsync(matchId, events);
             var updated = await _cupRepo.GetMatchByIdAsync(matchId);
-            return _mapper.Map<CupMatchDto>(updated);
+            var mapped = _mapper.Map<CupMatchDto>(updated);
+            await liveNotifier.PublishAsync(cup.Id, mapped);
+            return mapped;
+            // return _mapper.Map<CupMatchDto>(updated);
+        }
+        public async Task<IEnumerable<CupMatchEventDto>> GetMatchEventsAsync(int matchId)
+        {
+            var events = await _cupRepo.GetEventsByMatchAsync(matchId);
+            return _mapper.Map<IEnumerable<CupMatchEventDto>>(events);
         }
 
+        public Task<List<TopScorerDto>> GetTopScorersAsync(int cupId, int take = 20) =>
+            _cupRepo.GetTopScorersAsync(cupId, Math.Clamp(take, 1, 50));
         public async Task<CupMatchDto> ScheduleMatchAsync(
             int matchId,
             DateTime scheduledAt,
@@ -951,7 +954,7 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
             await RequireAdminOfCup(cup, callerRole, callerYouthCenterId);
 
             // Flutter بيبعت وقت محلي (القاهرة) بدون Z، فنقارن بتوقيت القاهرة
-            var nowCairo = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, CairoTz);
+            var nowCairo = CairoClock.Now;
             if (scheduledAt < nowCairo)
                 throw new BusinessException(
                     messageAr: "لا يمكن أن يكون موعد المباراة في الماضي.",
@@ -983,6 +986,8 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
 
             match.ScheduledAt = scheduledAt;
             match.IsManuallyScheduled = true;
+            match.ReminderSentAt = null;
+
             if (match.Status == CupMatchStatus.Pending)
                 match.Status = CupMatchStatus.Scheduled;
             await _cupRepo.UpdateMatchAsync(match);
@@ -1009,7 +1014,7 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
                 }
                 catch { }
             }
-
+            await liveNotifier.PublishAsync(cup.Id, _mapper.Map<CupMatchDto>(match));
             return _mapper.Map<CupMatchDto>(match);
         }
 
@@ -1067,19 +1072,17 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
                 var accepted = (await _cupRepo.GetAcceptedTeamsByCupAsync(cupId)).ToList();
 
                 // يتحقق: القسمة على حجم المجموعة + المتأهلين قوة 2
-                ValidateCupStructure(cup.Format, accepted.Count, cup.GroupSize, cup.TeamsAdvancingPerGroup);
-
+                ValidateCupStructure(cup.Format, accepted.Count, cup.GroupSize,
+                    cup.TeamsAdvancingPerGroup, cup.WildcardsAdvancing);
                 // الطلبات المعلقة تتقفل
                 foreach (var p in (await _cupRepo.GetPendingTeamsByCupAsync(cupId)).ToList())
                     await _cupRepo.RejectTeamAsync(p.Id);
 
                 cup.MaxTeams = accepted.Count;
                 cup.CurrentTeamCount = accepted.Count;
-                cup.Status = CupStatus.GroupStage;
                 await _cupRepo.UpdateAsync(cup);
 
-                await GenerateGroupsAsync(cupId);
-                await GenerateGroupMatchesAsync(cupId);
+                await StartCompetitionAsync(cup);
                 started = cup;
             });
 
@@ -1143,27 +1146,18 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
 
         private async Task UpdateStandings(CupMatch match, EnterMatchResultDto dto)
         {
-            if (dto.ScoreA > dto.ScoreB)
-            {
-                await _cupRepo.UpdateTeamStandingsAsync(
-                    match.TeamAId!.Value, 3, 1, 0, 0, dto.ScoreA, dto.ScoreB);
-                await _cupRepo.UpdateTeamStandingsAsync(
-                    match.TeamBId!.Value, 0, 0, 0, 1, dto.ScoreB, dto.ScoreA);
-            }
-            else if (dto.ScoreB > dto.ScoreA)
-            {
-                await _cupRepo.UpdateTeamStandingsAsync(
-                    match.TeamBId!.Value, 3, 1, 0, 0, dto.ScoreB, dto.ScoreA);
-                await _cupRepo.UpdateTeamStandingsAsync(
-                    match.TeamAId!.Value, 0, 0, 0, 1, dto.ScoreA, dto.ScoreB);
-            }
-            else
-            {
-                await _cupRepo.UpdateTeamStandingsAsync(
-                    match.TeamAId!.Value, 1, 0, 1, 0, dto.ScoreA, dto.ScoreB);
-                await _cupRepo.UpdateTeamStandingsAsync(
-                    match.TeamBId!.Value, 1, 0, 1, 0, dto.ScoreB, dto.ScoreA);
-            }
+            int fpA = (dto.YellowCardsA ?? 0) + 3 * (dto.RedCardsA ?? 0);
+            int fpB = (dto.YellowCardsB ?? 0) + 3 * (dto.RedCardsB ?? 0);
+
+            var (pA, wA, dA, lA, pB, wB, dB, lB) =
+                dto.ScoreA > dto.ScoreB ? (3, 1, 0, 0, 0, 0, 0, 1) :
+                dto.ScoreB > dto.ScoreA ? (0, 0, 0, 1, 3, 1, 0, 0) :
+                                          (1, 0, 1, 0, 1, 0, 1, 0);
+            // تحقق (بعد فحص الأهداف السالبة)
+            if (new[] { dto.YellowCardsA, dto.YellowCardsB, dto.RedCardsA, dto.RedCardsB }.Any(c => c < 0))
+                throw new BusinessException("عدد الكروت لا يمكن أن يكون سالباً.", "Card counts cannot be negative.");
+            await _cupRepo.UpdateTeamStandingsAsync(match.TeamAId!.Value, pA, wA, dA, lA, dto.ScoreA, dto.ScoreB, fpA);
+            await _cupRepo.UpdateTeamStandingsAsync(match.TeamBId!.Value, pB, wB, dB, lB, dto.ScoreB, dto.ScoreA, fpB);
         }
 
         private async Task GenerateGroupsAsync(int cupId)
@@ -1242,8 +1236,8 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
                 }
             }
 
-            CreateKnockoutBracket(cupId, groups.Count, cup.TeamsAdvancingPerGroup, matches);
-            await _cupRepo.CreateMatchesAsync(matches);
+            CreateKnockoutBracket(cupId, groups.Count, cup.TeamsAdvancingPerGroup,
+                                  cup.WildcardsAdvancing, matches); await _cupRepo.CreateMatchesAsync(matches);
 
             // لو الجدولة فشلت (مفيش مواعيد) ما نكسرش بدء الكأس:
             // المباريات تفضل Pending والأدمن يعمل "إعادة توليد الجدول"
@@ -1255,13 +1249,10 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
         }
 
         private static void CreateKnockoutBracket(
-            int cupId,
-            int groupCount,
-            int teamsAdvancingPerGroup,
-            List<CupMatch> matches)
+      int cupId, int groupCount, int teamsAdvancingPerGroup,
+      int wildcards, List<CupMatch> matches)
         {
-            int knockoutTeams = groupCount * teamsAdvancingPerGroup;
-
+            int knockoutTeams = groupCount * teamsAdvancingPerGroup + wildcards;
             bool isPowerOfTwo = knockoutTeams >= 2 && (knockoutTeams & (knockoutTeams - 1)) == 0;
             if (!isPowerOfTwo)
                 throw new BusinessException(
@@ -1312,6 +1303,44 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
             }
         }
 
+        /// يبدأ المنافسة حسب نظام الكأس. يُستدعى داخل transaction.
+        private async Task StartCompetitionAsync(Cup cup)
+        {
+            if (cup.Format == CupFormat.SingleElimination)
+            {
+                await GenerateKnockoutOnlyAsync(cup);
+                cup.Status = CupStatus.KnockoutStage;
+            }
+            else
+            {
+                await GenerateGroupsAsync(cup.Id);
+                await GenerateGroupMatchesAsync(cup.Id);
+                cup.Status = CupStatus.GroupStage;
+            }
+            await _cupRepo.UpdateAsync(cup);
+        }
+
+        private async Task GenerateKnockoutOnlyAsync(Cup cup)
+        {
+            var teams = (await _cupRepo.GetAcceptedTeamsByCupAsync(cup.Id))
+                .OrderBy(_ => Guid.NewGuid())          // قرعة عشوائية
+                .ToList();
+
+            if (teams.Count < 2 || teams.Count > MaxKnockoutTeams)
+                throw new BusinessException(
+                    messageAr: $"عدد الفرق في الكأس الإقصائي يجب أن يكون بين 2 و {MaxKnockoutTeams}.",
+                    messageEn: $"A knockout cup needs between 2 and {MaxKnockoutTeams} teams.");
+
+            var matches = BracketHelper.Build(cup.Id, teams.Select(t => t.Id).ToList(), firstRound: 1);
+            await _cupRepo.CreateMatchesAsync(matches);
+
+            // لو الجدولة فشلت ما نكسرش بدء الكأس، الأدمن يعمل "إعادة توليد الجدول"
+            if (cup.ScheduleMode == CupScheduleMode.Automatic)
+            {
+                try { await scheduler.ScheduleAsync(cup); }
+                catch (BusinessException) { }
+            }
+        }
         // ─── Status Transition Validator ──────────────────────────────────────
 
         private static void ValidateStatusTransition(CupStatus current, CupStatus next)
@@ -1355,10 +1384,8 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
         // ─── Structure / Schedule Validation ──────────────────────────────────
 
         private static void ValidateCupStructure(
-            CupFormat format,
-            int maxTeams,
-            int groupSize,
-            int teamsAdvancingPerGroup)
+      CupFormat format, int maxTeams, int groupSize,
+      int teamsAdvancingPerGroup, int wildcards = 0)
         {
             if (maxTeams < 2)
                 throw new BusinessException(
@@ -1367,15 +1394,15 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
 
             if (format == CupFormat.SingleElimination)
             {
-                throw new BusinessException(
-                    messageAr: "نظام خروج المغلوب المباشر غير مدعوم حاليًا.",
-                    messageEn: "Single elimination format is not supported yet.");
+                if (maxTeams > MaxKnockoutTeams)
+                    throw new BusinessException(
+                        messageAr: $"الحد الأقصى للفرق في الكأس الإقصائي هو {MaxKnockoutTeams}.",
+                        messageEn: $"A knockout cup supports at most {MaxKnockoutTeams} teams.");
+                return;   // groupSize / advancing / wildcards مش بيفرقوا هنا
             }
 
             if (format != CupFormat.RoundRobin)
-                throw new BusinessException(
-                    messageAr: "نظام البطولة غير صالح.",
-                    messageEn: "Invalid cup format.");
+                throw new BusinessException("نظام البطولة غير صالح.", "Invalid cup format.");
 
             if (groupSize < 2 || groupSize > maxTeams)
                 throw new BusinessException(
@@ -1387,25 +1414,26 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
                     messageAr: "عدد الفرق يجب أن يقبل القسمة على حجم المجموعة دون باقٍ.",
                     messageEn: "MaxTeams must be divisible by GroupSize.");
 
-            if (teamsAdvancingPerGroup < 1 ||
-                teamsAdvancingPerGroup >= groupSize)
+            if (teamsAdvancingPerGroup < 1 || teamsAdvancingPerGroup >= groupSize)
                 throw new BusinessException(
                     messageAr: "عدد المتأهلين يجب أن يكون واحدًا على الأقل وأقل من حجم المجموعة.",
                     messageEn: "TeamsAdvancingPerGroup must be at least 1 and less than GroupSize.");
 
             int groupCount = maxTeams / groupSize;
-            int knockoutTeams = groupCount * teamsAdvancingPerGroup;
 
-            bool isPowerOfTwo =
-                knockoutTeams >= 2 &&
-                (knockoutTeams & (knockoutTeams - 1)) == 0;
+            if (wildcards < 0 || (wildcards > 0 && wildcards >= groupCount))
+                throw new BusinessException(
+                    messageAr: "عدد المتأهلين الإضافيين يجب أن يكون أقل من عدد المجموعات.",
+                    messageEn: "Wildcard teams must be fewer than the number of groups.");
+
+            int knockoutTeams = groupCount * teamsAdvancingPerGroup + wildcards;
+            bool isPowerOfTwo = knockoutTeams >= 2 && (knockoutTeams & (knockoutTeams - 1)) == 0;
 
             if (!isPowerOfTwo)
                 throw new BusinessException(
                     messageAr: $"عدد المتأهلين للأدوار الإقصائية ({knockoutTeams}) يجب أن يكون قوة للعدد 2.",
                     messageEn: $"The number of knockout teams ({knockoutTeams}) must be a power of 2.");
         }
-
         private static void ValidateSchedule(Cup c)
         {
             if (c.MatchDurationMinutes is < 10 or > 180)
@@ -1435,6 +1463,228 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
         {
             throw new NotImplementedException();
         }
+
+        public async Task<(IEnumerable<CupDto> Items, int Total)> GetPagedAsync(CupListQuery query)
+        {
+            (IEnumerable<Cup> cups, int total) = await _cupRepo.GetPagedAsync(query);
+            return (_mapper.Map<IEnumerable<CupDto>>(cups), total);
+        }
+
+        // مين يعدّل قائمة فريق: كابتنه، أو أدمن مركز الكأس
+        private async Task EnsureCanEditRosterAsync(
+            CupTeam team, Cup cup, int callerUserId, UserRole role, int callerYouthCenterId)
+        {
+            bool isAdmin = role is UserRole.Admin or UserRole.SuperAdmin;
+
+            if (isAdmin)
+            {
+                await RequireSameCenter(cup, callerYouthCenterId);
+            }
+            else if (team.CaptainUserId != callerUserId)
+            {
+                throw new UnauthorizedAccessException();
+            }
+
+            // القفل: بعد بدء الكأس الكابتن ما يعدّلش. الأدمن بس يصلّح الغلطات.
+            bool locked = cup.Status is not (CupStatus.Draft or CupStatus.RegistrationOpen);
+            if (locked && !isAdmin)
+                throw new BusinessException(
+                    messageAr: "تم قفل قائمة اللاعبين بعد بدء البطولة. تواصل مع إدارة المركز لأي تعديل.",
+                    messageEn: "The roster is locked after the cup has started. Contact the center admin for changes.");
+
+            if (cup.Status is CupStatus.Completed or CupStatus.Cancelled)
+                throw new BusinessException(
+                    messageAr: "لا يمكن تعديل القوائم في بطولة منتهية أو ملغاة.",
+                    messageEn: "Rosters cannot be changed in a finished or cancelled cup.");
+        }
+
+        public async Task<IEnumerable<CupPlayerDto>> GetPlayersAsync(int teamId)
+        {
+            var players = await _cupRepo.GetPlayersByTeamAsync(teamId);
+            return _mapper.Map<IEnumerable<CupPlayerDto>>(players);
+        }
+
+        public async Task<CupPlayerDto> AddPlayerAsync(
+            int teamId, AddPlayerDto dto, int callerUserId, UserRole role, int callerYouthCenterId)
+        {
+            var team = await _cupRepo.GetTeamByIdAsync(teamId)
+                ?? throw new NotFoundException("Team", teamId);
+            var cup = await _cupRepo.GetByIdAsync(team.CupId)
+                ?? throw new NotFoundException("Cup", team.CupId);
+
+            if (team.Status != CupTeamStatus.Accepted && team.Status != CupTeamStatus.Pending)
+                throw new BusinessException("لا يمكن إضافة لاعبين لفريق مرفوض.", "Cannot add players to a rejected team.");
+
+            await EnsureCanEditRosterAsync(team, cup, callerUserId, role, callerYouthCenterId);
+
+            var name = dto.Name.Trim();
+            if (name.Length < 2)
+                throw new BusinessException("اسم اللاعب قصير جداً.", "Player name is too short.");
+
+            var existing = await _cupRepo.GetPlayersByTeamAsync(teamId);
+            if (existing.Count >= MaxPlayersPerTeam)
+                throw new BusinessException(
+                    $"الحد الأقصى للاعبين في الفريق {MaxPlayersPerTeam}.",
+                    $"A team can have at most {MaxPlayersPerTeam} players.");
+
+            if (dto.ShirtNumber != null && existing.Any(p => p.ShirtNumber == dto.ShirtNumber))
+                throw new BusinessException("رقم القميص مستخدم بالفعل.", "That shirt number is already taken.");
+
+            if (dto.UserId != null)
+            {
+                var user = await userRepo.GetByIdAsync(dto.UserId.Value);
+                if (user is null || user.IsDeleted)
+                    throw new BusinessException("المستخدم غير موجود.", "User not found.");
+                if (existing.Any(p => p.UserId == dto.UserId))
+                    throw new BusinessException("اللاعب مسجل بالفعل في الفريق.", "This player is already on the team.");
+                // نفس اللاعب في فريقين مختلفين في نفس الكأس
+                var cupPlayers = await _cupRepo.GetPlayersByCupAsync(cup.Id);
+                if (cupPlayers.Any(p => p.UserId == dto.UserId))
+                    throw new BusinessException(
+                        "اللاعب مسجل بالفعل في فريق آخر بنفس البطولة.",
+                        "This player is already registered with another team in this cup.");
+            }
+
+            var player = await _cupRepo.CreatePlayerAsync(new CupPlayer
+            {
+                TeamId = teamId,
+                UserId = dto.UserId,
+                Name = name,
+                ShirtNumber = dto.ShirtNumber
+            });
+
+            // إشعار اللاعب المربوط (لو مش هو اللي أضاف نفسه)
+            if (dto.UserId != null && dto.UserId != callerUserId)
+            {
+                try
+                {
+                    await notificationService.SendToUserAsync(
+                        userId: dto.UserId.Value, title: cup.NameEn,
+                        body: $"You were added to team \"{team.TeamName}\" in \"{cup.NameEn}\".",
+                        type: "cup", targetId: cup.Id);
+                }
+                catch { }
+            }
+
+            return _mapper.Map<CupPlayerDto>(player);
+        }
+
+        public async Task<CupPlayerDto> UpdatePlayerAsync(
+            int playerId, UpdatePlayerDto dto, int callerUserId, UserRole role, int callerYouthCenterId)
+        {
+            var player = await _cupRepo.GetPlayerByIdAsync(playerId)
+                ?? throw new NotFoundException("Player", playerId);
+            var team = player.Team;
+            var cup = await _cupRepo.GetByIdAsync(team.CupId)
+                ?? throw new NotFoundException("Cup", team.CupId);
+
+            await EnsureCanEditRosterAsync(team, cup, callerUserId, role, callerYouthCenterId);
+
+            if (dto.ShirtNumber != null)
+            {
+                var mates = await _cupRepo.GetPlayersByTeamAsync(team.Id);
+                if (mates.Any(p => p.Id != playerId && p.ShirtNumber == dto.ShirtNumber))
+                    throw new BusinessException("رقم القميص مستخدم بالفعل.", "That shirt number is already taken.");
+            }
+
+            player.Name = dto.Name.Trim();
+            player.ShirtNumber = dto.ShirtNumber;
+            await _cupRepo.UpdatePlayerAsync(player);
+            return _mapper.Map<CupPlayerDto>(player);
+        }
+
+        public async Task DeletePlayerAsync(
+            int playerId, int callerUserId, UserRole role, int callerYouthCenterId)
+        {
+            var player = await _cupRepo.GetPlayerByIdAsync(playerId)
+                ?? throw new NotFoundException("Player", playerId);
+            var cup = await _cupRepo.GetByIdAsync(player.Team.CupId)
+                ?? throw new NotFoundException("Cup", player.Team.CupId);
+
+            await EnsureCanEditRosterAsync(player.Team, cup, callerUserId, role, callerYouthCenterId);
+
+            // لاعب سجّل أحداث: الحذف هيكسر الإحصائيات
+            if (await _cupRepo.PlayerHasEventsAsync(playerId))
+                throw new BusinessException(
+                    "لا يمكن حذف لاعب لديه أحداث مسجلة في المباريات.",
+                    "Cannot delete a player who has recorded match events.");
+
+            await _cupRepo.DeletePlayerAsync(playerId);
+        }
+
+        private const int MaxPlayersPerTeam = 25;
+
+        private async Task<List<CupMatchEvent>> BuildEventsAsync(CupMatch match, EnterMatchResultDto dto)
+        {
+            var input = dto.Events ?? [];
+            if (input.Count == 0) return [];
+
+            var players = (await _cupRepo.GetPlayersByCupAsync(match.CupId)).ToDictionary(p => p.Id);
+            var result = new List<CupMatchEvent>();
+            int goalsA = 0, goalsB = 0;
+
+            foreach (var e in input)
+            {
+                if (e.TeamId != match.TeamAId && e.TeamId != match.TeamBId)
+                    throw new BusinessException("الحدث لا ينتمي لأحد فريقي المباراة.", "Event team is not in this match.");
+
+                if (e.PlayerId != null)
+                {
+                    if (!players.TryGetValue(e.PlayerId.Value, out var p) || p.TeamId != e.TeamId)
+                        throw new BusinessException("اللاعب لا ينتمي للفريق المحدد.", "Player does not belong to the given team.");
+                }
+
+                if (e.Type is CupEventType.Goal or CupEventType.Assist or CupEventType.YellowCard or CupEventType.RedCard
+                    && e.PlayerId == null)
+                    throw new BusinessException("يجب تحديد اللاعب لهذا الحدث.", "A player is required for this event.");
+
+                if (e.Type == CupEventType.Assist)
+                {
+                    if (e.RelatedPlayerId == null || e.RelatedPlayerId == e.PlayerId ||
+                        !players.TryGetValue(e.RelatedPlayerId.Value, out var scorer) || scorer.TeamId != e.TeamId)
+                        throw new BusinessException(
+                            "التمريرة الحاسمة يجب أن تُربط بهدف لزميل في نفس الفريق.",
+                            "An assist must reference a goal by a teammate.");
+                }
+
+                // الهدف يُحسب للفريق صاحب الحدث، والعكسي للمنافس
+                if (e.Type == CupEventType.Goal)
+                { if (e.TeamId == match.TeamAId) goalsA++; else goalsB++; }
+                else if (e.Type == CupEventType.OwnGoal)
+                { if (e.TeamId == match.TeamAId) goalsB++; else goalsA++; }
+
+                result.Add(new CupMatchEvent
+                {
+                    MatchId = match.Id,
+                    TeamId = e.TeamId,
+                    PlayerId = e.PlayerId,
+                    RelatedPlayerId = e.RelatedPlayerId,
+                    Type = e.Type,
+                    Minute = e.Minute
+                });
+            }
+
+            // لو الأدمن سجّل أهداف، لازم تطابق النتيجة (وإلا الإحصائيات تتناقض)
+            bool anyGoals = result.Any(x => x.Type is CupEventType.Goal or CupEventType.OwnGoal);
+            if (anyGoals && (goalsA != dto.ScoreA || goalsB != dto.ScoreB))
+                throw new BusinessException(
+                    $"الأهداف المسجلة ({goalsA}-{goalsB}) لا تطابق النتيجة ({dto.ScoreA}-{dto.ScoreB}).",
+                    $"Recorded goals ({goalsA}-{goalsB}) do not match the score ({dto.ScoreA}-{dto.ScoreB}).");
+
+            // الكروت من الأحداث تحل محل الإدخال اليدوي
+            bool anyCards = result.Any(x => x.Type is CupEventType.YellowCard or CupEventType.RedCard);
+            if (anyCards)
+            {
+                int C(CupEventType t, int? team) => result.Count(x => x.Type == t && x.TeamId == team);
+                dto.YellowCardsA = C(CupEventType.YellowCard, match.TeamAId);
+                dto.YellowCardsB = C(CupEventType.YellowCard, match.TeamBId);
+                dto.RedCardsA = C(CupEventType.RedCard, match.TeamAId);
+                dto.RedCardsB = C(CupEventType.RedCard, match.TeamBId);
+            }
+
+            return result;
+        }
         #endregion
+
     }
 }

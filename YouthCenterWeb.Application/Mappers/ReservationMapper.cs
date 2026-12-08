@@ -48,11 +48,12 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Mappers
                 ReviewedAt = x.ReviewedAt,
                 ReviewedBy = x.ReviewedBy,
                 CancelledAt = x.CancelledAt,
+                CancelledByUser = x.CancelledByUser,
                 PaymentLockExpiresAt = x.PaymentLockExpiresAt,
                 PaidAt = x.PaidAt,
-                PaymentTransactionId = x.PaymentTransactionId
-
-
+                PaymentTransactionId = x.PaymentTransactionId,
+                RefundedAt = x.RefundedAt,
+                RefundReference = x.RefundReference
 
             };
             return reservationDto;

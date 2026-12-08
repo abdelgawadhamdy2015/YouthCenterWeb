@@ -1,7 +1,10 @@
 using System.Data;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.EntityFrameworkCore;
 using YouthCenterWeb.YouthCenterWeb.Application.Common.Enums;
 using YouthCenterWeb.YouthCenterWeb.Application.Common.Exeptions;
+using YouthCenterWeb.YouthCenterWeb.Application.Common.Helpers;
+using YouthCenterWeb.YouthCenterWeb.Application.DTOs.Cups;
 using YouthCenterWeb.YouthCenterWeb.Domain.Entities;
 using YouthCenterWeb.YouthCenterWeb.Domain.Interfaces;
 using YouthCenterWeb.YouthCenterWeb.Infrastructure.Data;
@@ -258,14 +261,8 @@ public class CupRepo(AppDbContext context) : ICupRepo
         _context.CupTeams.Remove(team);
         await _context.SaveChangesAsync();
     }
-    public async Task UpdateTeamStandingsAsync(
-        int teamId,
-        int pointsDelta,
-        int winsDelta,
-        int drawsDelta,
-        int lossesDelta,
-        int goalsForDelta,
-        int goalsAgainstDelta)
+    public async Task UpdateTeamStandingsAsync(int teamId, int pointsDelta, int winsDelta, int drawsDelta,
+       int lossesDelta, int goalsForDelta, int goalsAgainstDelta, int fairPlayDelta = 0)
     {
         var team = await _context.CupTeams
             .FirstOrDefaultAsync(t => t.Id == teamId)
@@ -277,7 +274,7 @@ public class CupRepo(AppDbContext context) : ICupRepo
         team.Losses += lossesDelta;
         team.GoalsFor += goalsForDelta;
         team.GoalsAgainst += goalsAgainstDelta;
-
+        team.FairPlayPoints += fairPlayDelta;
         await _context.SaveChangesAsync();
     }
 
@@ -363,13 +360,9 @@ public class CupRepo(AppDbContext context) : ICupRepo
         return match;
     }
 
-    public async Task<CupMatch> EnterMatchResultAsync(
-     int matchId,
-     int scoreA,
-     int scoreB,
-     int? penaltyScoreA,
-     int? penaltyScoreB,
-     int? winnerId)
+    public async Task<CupMatch> EnterMatchResultAsync(int matchId, int scoreA, int scoreB,
+        int? penaltyScoreA = null, int? penaltyScoreB = null, int? winnerId = null,
+        int? yellowA = null, int? yellowB = null, int? redA = null, int? redB = null)
     {
         var match = await _context.CupMatches
             .FirstOrDefaultAsync(m => m.Id == matchId)
@@ -381,7 +374,10 @@ public class CupRepo(AppDbContext context) : ICupRepo
         match.PenaltyScoreA = penaltyScoreA;
         match.PenaltyScoreB = penaltyScoreB;
         match.Status = CupMatchStatus.Completed;
-
+        match.YellowCardsA = yellowA;
+        match.YellowCardsB = yellowB;
+        match.RedCardsA = redA;
+        match.RedCardsB = redB;
         await _context.SaveChangesAsync();
 
         return match;
@@ -421,22 +417,24 @@ public class CupRepo(AppDbContext context) : ICupRepo
 
         var groups = await _context.CupGroups
             .Include(g => g.Teams)
+            .Include(g => g.Matches)
             .Where(g => g.CupId == cupId)
             .OrderBy(g => g.GroupNumber)
             .ToListAsync();
 
-        // ترتيب كل مجموعة: نقاط ← فارق الأهداف ← الأهداف المسجلة ← Id (ثابت)
-        var ranked = groups.Select(g => g.Teams
-            .OrderByDescending(t => t.Points)
-            .ThenByDescending(t => t.GoalsFor - t.GoalsAgainst)
-            .ThenByDescending(t => t.GoalsFor)
-            .ThenBy(t => t.Id)
-            .ToList()).ToList();
+        var ranked = groups.Select(g => StandingsRanker.Rank(g.Teams, g.Matches)).ToList();
+
+
+
 
         int advancing = cup.TeamsAdvancingPerGroup;
         var pairs = new List<(int A, int B)>();
-
-        if (groups.Count == 1)
+        if (cup.WildcardsAdvancing > 0)
+        {
+            var seeds = WildcardSeeder.Pick(ranked, advancing, cup.WildcardsAdvancing);
+            pairs.AddRange(WildcardSeeder.Pair(seeds).Select(p => (p.A.TeamId, p.B.TeamId)));
+        }
+        else if (groups.Count == 1)
         {
             pairs.Add((ranked[0][0].Id, ranked[0][1].Id));
         }
@@ -460,7 +458,7 @@ public class CupRepo(AppDbContext context) : ICupRepo
                 pairs.Add((ranked[i][0].Id, ranked[groups.Count - 1 - i][0].Id));
         }
 
-        int knockoutTeams = groups.Count * advancing;
+        int knockoutTeams = groups.Count * advancing + cup.WildcardsAdvancing;
         var firstRoundStage = knockoutTeams switch
         {
             2 => CupMatchStage.FinalMatch,
@@ -468,7 +466,8 @@ public class CupRepo(AppDbContext context) : ICupRepo
             8 => CupMatchStage.QuarterFinal,
             16 => CupMatchStage.RoundOf16,
             _ => CupMatchStage.RoundOf32
-        };
+        }
+;
 
         var firstRound = await _context.CupMatches
             .Where(m => m.CupId == cupId && m.GroupId == null && m.Stage == firstRoundStage)
@@ -492,15 +491,9 @@ public class CupRepo(AppDbContext context) : ICupRepo
     public async Task AssignThirdPlaceParticipantAsync(int cupId, int teamId)
     {
         var thirdPlaceMatch = await _context.CupMatches
-            .FirstOrDefaultAsync(m =>
-                m.CupId == cupId &&
-                m.Stage == CupMatchStage.ThirdPlace);
+        .FirstOrDefaultAsync(m => m.CupId == cupId && m.Stage == CupMatchStage.ThirdPlace);
 
-        if (thirdPlaceMatch == null)
-            throw new NotFoundException(
-                messageAr: "لم يتم العثور على مباراة تحديد المركز الثالث لهذه البطولة.",
-                messageEn: "Third-place match was not found for this cup.");
-
+        if (thirdPlaceMatch == null) return;
         if (thirdPlaceMatch.TeamAId == null)
             thirdPlaceMatch.TeamAId = teamId;
         else if (thirdPlaceMatch.TeamBId == null)
@@ -513,6 +506,61 @@ public class CupRepo(AppDbContext context) : ICupRepo
         await _context.SaveChangesAsync();
     }
 
+    public async Task<(List<Cup> Items, int Total)> GetPagedAsync(CupListQuery q)
+    {
+        var baseQ = _context.Cups.AsNoTracking().AsQueryable();
+        if (q.Status != null)
+            baseQ = baseQ.Where(c => c.Status == q.Status);
+        if (q.YouthCenterId != null)
+            baseQ = baseQ.Where(c => c.YouthCenterActivity.YouthCenterId == q.YouthCenterId);
+
+        var total = await baseQ.CountAsync();
+        var page = Math.Max(1, q.PageNumber);
+        var size = Math.Clamp(q.PageSize, 1, 50);
+
+        List<int> ids;
+        if (q.Latitude != null && q.Longitude != null)
+        {
+            var points = await baseQ.Select(c => new
+            {
+                c.Id,
+                c.CreatedAt,
+                Lat = c.YouthCenterActivity.YouthCenter.Latitude,
+                Lng = c.YouthCenterActivity.YouthCenter.Longitude
+            }).ToListAsync();
+
+            ids = points
+                .OrderBy(p => p.Lat == null || p.Lng == null
+                    ? double.MaxValue
+                    : Haversine(q.Latitude.Value, q.Longitude.Value, p.Lat.Value, p.Lng.Value))
+                .ThenByDescending(p => p.CreatedAt)
+                .Skip((page - 1) * size).Take(size)
+                .Select(p => p.Id).ToList();
+        }
+        else
+        {
+            ids = await baseQ
+                .OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id)
+                .Skip((page - 1) * size).Take(size)
+                .Select(c => c.Id).ToListAsync();
+        }
+
+        var items = await WithRelation().Where(c => ids.Contains(c.Id)).ToListAsync();
+        var order = ids.Select((id, i) => (id, i)).ToDictionary(x => x.id, x => x.i);
+        return (items.OrderBy(c => order[c.Id]).ToList(), total);
+    }
+
+    private static double Haversine(double lat1, double lon1, double lat2, double lon2)
+    {
+        const double R = 6371000;
+        static double Rad(double d) => d * Math.PI / 180;
+        var dLat = Rad(lat2 - lat1);
+        var dLon = Rad(lon2 - lon1);
+        var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2) +
+                Math.Cos(Rad(lat1)) * Math.Cos(Rad(lat2)) *
+                Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
+        return 2 * R * Math.Asin(Math.Min(1, Math.Sqrt(a)));
+    }
     public async Task<int?> GetCupIdByTeamIdAsync(int teamId)
     {
         return await _context.CupTeams
@@ -554,5 +602,81 @@ public class CupRepo(AppDbContext context) : ICupRepo
     {
         _context.CupMatches.UpdateRange(matches);
         await _context.SaveChangesAsync();
+    }
+
+    public Task<CupPlayer?> GetPlayerByIdAsync(int id) =>
+        _context.CupPlayers.Include(p => p.Team).FirstOrDefaultAsync(p => p.Id == id);
+
+    public Task<List<CupPlayer>> GetPlayersByTeamAsync(int teamId) =>
+        _context.CupPlayers.AsNoTracking().Where(p => p.TeamId == teamId)
+            .OrderBy(p => p.ShirtNumber == null).ThenBy(p => p.ShirtNumber).ThenBy(p => p.Name)
+            .ToListAsync();
+
+    public Task<List<CupPlayer>> GetPlayersByCupAsync(int cupId) =>
+        _context.CupPlayers.AsNoTracking().Where(p => p.Team.CupId == cupId).ToListAsync();
+
+    public async Task<CupPlayer> CreatePlayerAsync(CupPlayer p)
+    {
+        await _context.CupPlayers.AddAsync(p);
+        await _context.SaveChangesAsync();
+        return p;
+    }
+
+    public async Task UpdatePlayerAsync(CupPlayer p)
+    {
+        _context.CupPlayers.Update(p);
+        await _context.SaveChangesAsync();
+    }
+
+    public async Task DeletePlayerAsync(int id)
+    {
+        var p = await _context.CupPlayers.FirstOrDefaultAsync(x => x.Id == id);
+        if (p is null) return;
+        _context.CupPlayers.Remove(p);
+        await _context.SaveChangesAsync();
+    }
+
+    public Task<bool> PlayerHasEventsAsync(int playerId) =>
+        _context.CupMatchEvents.AnyAsync(e => e.PlayerId == playerId || e.RelatedPlayerId == playerId);
+
+    public Task<List<CupMatchEvent>> GetEventsByMatchAsync(int matchId) =>
+        _context.CupMatchEvents.AsNoTracking()
+            .Include(e => e.Player).Include(e => e.RelatedPlayer)
+            .Where(e => e.MatchId == matchId)
+            .OrderBy(e => e.Minute == null).ThenBy(e => e.Minute).ThenBy(e => e.Id)
+            .ToListAsync();
+
+    public async Task ReplaceMatchEventsAsync(int matchId, IEnumerable<CupMatchEvent> events)
+    {
+        var old = _context.CupMatchEvents.Where(e => e.MatchId == matchId);
+        _context.CupMatchEvents.RemoveRange(old);
+        await _context.CupMatchEvents.AddRangeAsync(events);
+        await _context.SaveChangesAsync();
+    }
+
+    public async Task<List<TopScorerDto>> GetTopScorersAsync(int cupId, int take)
+    {
+        var rows = await _context.CupMatchEvents.AsNoTracking()
+            .Where(e => e.Match.CupId == cupId && e.PlayerId != null &&
+                        e.Type != CupEventType.OwnGoal &&
+                        e.Match.Status == CupMatchStatus.Completed)
+            .GroupBy(e => new { e.PlayerId, e.Player!.Name, e.TeamId, TeamName = e.Team.TeamName })
+            .Select(g => new TopScorerDto
+            {
+                PlayerId = g.Key.PlayerId!.Value,
+                PlayerName = g.Key.Name,
+                TeamId = g.Key.TeamId,
+                TeamName = g.Key.TeamName,
+                Goals = g.Count(e => e.Type == CupEventType.Goal),
+                Assists = g.Count(e => e.Type == CupEventType.Assist),
+                YellowCards = g.Count(e => e.Type == CupEventType.YellowCard),
+                RedCards = g.Count(e => e.Type == CupEventType.RedCard)
+            })
+            .Where(x => x.Goals > 0 || x.Assists > 0)
+            .OrderByDescending(x => x.Goals).ThenByDescending(x => x.Assists)
+            .ThenBy(x => x.YellowCards + x.RedCards * 3).ThenBy(x => x.PlayerName)
+            .Take(take)
+            .ToListAsync();
+        return rows;
     }
 }
