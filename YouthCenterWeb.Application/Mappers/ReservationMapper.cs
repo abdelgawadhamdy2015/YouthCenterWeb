@@ -16,6 +16,7 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Mappers
                 UserId = createDto.UserId ?? 0,
                 YouthCenterActivityId = createDto.YouthCenterActivityId,
                 Status = ReservationStatus.Pending,
+                PaymentMethod = createDto.PaymentMethod,
 
             };
         }
