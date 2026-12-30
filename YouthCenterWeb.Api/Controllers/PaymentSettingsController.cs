@@ -21,10 +21,11 @@ public sealed class PaymentSettingsController(AppDbContext db, IConfiguration co
         if (youthCenterId <= 0)
             return BadRequest(new BaseResponse<PaymentSettingsResponse> { Result = 0 });
 
+        var onlinePaymentsEnabled = configuration.GetValue<bool>("Payments:Enabled");
         var center = await db.YouthCenters
             .AsNoTracking()
             .Where(x => x.Id == youthCenterId)
-            .Select(x => new PaymentSettingsResponse(x.Id, x.PaymentMode, configuration.GetValue<bool>("Payments:Enabled")))
+            .Select(x => new PaymentSettingsResponse(x.Id, x.PaymentMode, onlinePaymentsEnabled))
             .FirstOrDefaultAsync(cancellationToken);
 
         if (center is null)
@@ -62,7 +63,10 @@ public sealed class PaymentSettingsController(AppDbContext db, IConfiguration co
         return Ok(new BaseResponse<PaymentSettingsResponse>
         {
             Result = 1,
-            Data = new PaymentSettingsResponse(center.Id, center.PaymentMode, configuration.GetValue<bool>("Payments:Enabled"))
+            Data = new PaymentSettingsResponse(
+                center.Id,
+                center.PaymentMode,
+                configuration.GetValue<bool>("Payments:Enabled"))
         });
     }
 }
