@@ -35,7 +35,8 @@ public class CupProfile : Profile
                         d => d.YouthCenterLongitude,
                         o => o.MapFrom(s => s.YouthCenterActivity.YouthCenter != null ? s.YouthCenterActivity.YouthCenter.Longitude : 0));
 
-        CreateMap<Cup, CupDetailDto>();
+        CreateMap<Cup, CupDetailDto>()
+            .IncludeBase<Cup, CupDto>();
 
         CreateMap<CupTeam, CupTeamDto>()
             .ForMember(
