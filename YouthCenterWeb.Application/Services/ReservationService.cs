@@ -231,6 +231,12 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
                         messageAr: "تعذر الاتصال بخدمة الدفع حالياً.",
                         messageEn: "Unable to connect to the payment service.");
                 }
+                catch (BusinessException)
+                {
+                    repo.Delete(entity);
+                    await repo.SaveChangesAsync();
+                    throw;
+                }
             }
 
             // ── حجز بدون دفع (Pending أو أدمن) ─────────────────────
