@@ -8,16 +8,13 @@ namespace YouthCenterWeb.YouthCenterWeb.Infrastructure.Repositories
     public class ActivityRepo(AppDbContext appDbContext) : IActivityRepo
     {
         private readonly AppDbContext context = appDbContext;
-        private IQueryable<YouthCenterActivity> WithRelations() =>
-             context.YouthCenterActivities
-                .Include(x => x.Activity);
-
         public async Task<List<Activity>?> GetAllAsync(params Expression<Func<Activity, object>>[] includes)
         {
-            return await WithRelations()
-              .Select(x => x.Activity)
-              .Distinct()
-              .ToListAsync();
+            IQueryable<Activity> query = context.Activities;
+            foreach (var include in includes)
+                query = query.Include(include);
+
+            return await query.AsNoTracking().ToListAsync();
         }
 
         public async Task<List<Activity>> GetActivitiesByCenter(int youthCenterId)
@@ -32,8 +29,11 @@ namespace YouthCenterWeb.YouthCenterWeb.Infrastructure.Repositories
 
         public async Task<Activity?> GetByIdAsync(int? id, params Expression<Func<Activity, object>>[] includes)
         {
-            var yca = await WithRelations().FirstOrDefaultAsync(y => y.ActivityId == id);
-            return yca?.Activity;
+            IQueryable<Activity> query = context.Activities;
+            foreach (var include in includes)
+                query = query.Include(include);
+
+            return await query.FirstOrDefaultAsync(activity => activity.Id == id);
         }
 
         public async Task AddAsync(Activity entity) => await context.Activities.AddAsync(entity);
