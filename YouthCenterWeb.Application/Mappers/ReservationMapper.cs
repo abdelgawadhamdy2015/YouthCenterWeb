@@ -71,7 +71,8 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Mappers
                 UserId = dto.UserId,
                 YouthCenterActivityId = dto.YouthCenterActivityId,
                 Status = dto.Status,
-                SpecialRequest = dto.SpecialRequest
+                SpecialRequest = dto.SpecialRequest,
+                PaymentMethod = dto.PaymentMethod
 
             };
         }
