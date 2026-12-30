@@ -92,9 +92,9 @@ public class ReservationRepo(AppDbContext context) : IReservationRepo
         if (dto?.Status != null)
             query = query.Where(x => x.Status == dto.Status);
         if (dto?.DateFrom != null)
-            query = query.Where(x => x.Date >= dto.DateFrom);
+            query = query.Where(x => x.Date >= dto.DateFrom.Value.Date);
         if (dto?.DateTo != null)
-            query = query.Where(x => x.Date <= dto.DateTo);
+            query = query.Where(x => x.Date < dto.DateTo.Value.Date.AddDays(1));
         if (dto?.YouthCenterId != null)
             query = query.Where(x => x.YouthCenterActivity!.YouthCenterId == dto.YouthCenterId);
         if (dto?.UserId != null)
