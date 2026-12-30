@@ -99,7 +99,15 @@ namespace YouthCenterWeb.YouthCenterWeb.Api.Controllers
         public async Task<IActionResult> Delete(int id)
         {
             await service.DeleteAsync(id);
-            return NoContent();
+            return Ok(new BaseResponse<object>
+            {
+                Result = 1,
+                Alert = new Alert
+                {
+                    MessageAr = "تم الحذف بنجاح.",
+                    MessageEn = "Deleted successfully."
+                }
+            });
         }
     }
 }
