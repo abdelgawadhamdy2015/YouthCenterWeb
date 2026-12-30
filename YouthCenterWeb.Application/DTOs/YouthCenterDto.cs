@@ -29,5 +29,7 @@ namespace YouthCenterWeb.Data.DTOs
         public List<Activity>? Activities { get; set; }
 
         public bool IsActive { get; set; } = true;
+
+        public PaymentMode PaymentMode { get; set; } = PaymentMode.Cash;
     }
 }
