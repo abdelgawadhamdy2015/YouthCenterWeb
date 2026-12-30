@@ -24,6 +24,8 @@ public class YouthCenter
 
     public bool IsActive { get; set; } = true;
 
+    public PaymentMode PaymentMode { get; set; } = PaymentMode.Cash;
+
     public string? Description { get; set; }
 
 
