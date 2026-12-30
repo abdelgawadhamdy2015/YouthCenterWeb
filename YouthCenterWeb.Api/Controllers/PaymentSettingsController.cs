@@ -43,6 +43,20 @@ public sealed class PaymentSettingsController(AppDbContext db, IConfiguration co
         if (!Enum.IsDefined(request.PaymentMode))
             return BadRequest(new BaseResponse<object> { Result = 0 });
 
+        if (request.PaymentMode != PaymentMode.Cash &&
+            !configuration.GetValue<bool>("Payments:Enabled"))
+        {
+            return BadRequest(new BaseResponse<object>
+            {
+                Result = 0,
+                Alert = new Alert
+                {
+                    MessageAr = "الدفع الإلكتروني غير مفعل على الخادم حالياً.",
+                    MessageEn = "Online payments are disabled in the server configuration."
+                }
+            });
+        }
+
         var role = User.GetRole();
         var centerId = role == UserRole.Admin
             ? User.GetYouthCenterId()
