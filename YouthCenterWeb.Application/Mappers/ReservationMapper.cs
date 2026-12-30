@@ -42,6 +42,7 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Mappers
                 ActivityName = x.YouthCenterActivity?.Activity?.NameAr,
                 ActivityId = x.YouthCenterActivity?.ActivityId,
                 TotalPrice = x.TotalPrice,
+                PaymentMethod = x.PaymentMethod,
                 DurationHours = x.DurationHours,
                 SpecialRequest = x.SpecialRequest,
                 RejectionReason = x.RejectionReason,
