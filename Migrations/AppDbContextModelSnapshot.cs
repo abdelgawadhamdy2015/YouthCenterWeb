@@ -587,9 +587,6 @@ namespace YouthCenterWeb.Migrations
                     b.Property<DateTime>("Date")
                         .HasColumnType("datetime2");
 
-                    b.Property<int>("PaymentMethod")
-                        .HasColumnType("int");
-
                     b.Property<TimeOnly>("EndTime")
                         .HasColumnType("time");
 
@@ -601,6 +598,9 @@ namespace YouthCenterWeb.Migrations
 
                     b.Property<DateTime?>("PaymentLockExpiresAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<int>("PaymentMethod")
+                        .HasColumnType("int");
 
                     b.Property<string>("PaymentTransactionId")
                         .HasColumnType("nvarchar(max)");
@@ -795,9 +795,6 @@ namespace YouthCenterWeb.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
 
-                    b.Property<int>("PaymentMode")
-                        .HasColumnType("int");
-
                     b.Property<double?>("Latitude")
                         .IsRequired()
                         .HasColumnType("float");
@@ -814,6 +811,9 @@ namespace YouthCenterWeb.Migrations
                     b.Property<string>("NameEn")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("PaymentMode")
+                        .HasColumnType("int");
 
                     b.Property<string>("Phone")
                         .IsRequired()

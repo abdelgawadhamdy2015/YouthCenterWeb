@@ -1,9 +1,9 @@
 using YouthCenterWeb.Data.DTOs;
 using YouthCenterWeb.YouthCenterWeb.Application.DTOs;
+using YouthCenterWeb.YouthCenterWeb.Domain.Entities;
 
 namespace YouthCenterWeb.YouthCenterWeb.Application.Mappers;
 
-using YouthCenterWeb.YouthCenterWeb.Domain.Entities;
 
 
 public class YouthCenterMapper : IMapper<YouthCenter, YouthCenterDto, CreateYouthCenterDto>
