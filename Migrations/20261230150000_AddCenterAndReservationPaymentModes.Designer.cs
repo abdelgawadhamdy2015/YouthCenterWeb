@@ -13,7 +13,7 @@ namespace YouthCenterWeb.Migrations
 {
     [DbContext(typeof(AppDbContext))]
     [Migration("20261230150000_AddCenterAndReservationPaymentModes")]
-    partial class AddCenterAndReservationPaymentModes
+    public partial class AddCenterAndReservationPaymentModes
     {
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
