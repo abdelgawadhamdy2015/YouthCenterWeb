@@ -56,7 +56,6 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
             if (dto.ImageUrl != null) user.ImageUrl = dto.ImageUrl;
             if (dto.Bio != null) user.Bio = dto.Bio;
             if (dto.FavActivityId.HasValue) user.ActivityId = dto.FavActivityId;
-            user.ActivityId = dto.FavActivityId;
             userRepository.Update(user);
             await userRepository.SaveChangesAsync();
             return userMapper.ToDto(user);
