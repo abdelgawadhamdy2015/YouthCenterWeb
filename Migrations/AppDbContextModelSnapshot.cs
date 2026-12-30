@@ -587,6 +587,9 @@ namespace YouthCenterWeb.Migrations
                     b.Property<DateTime>("Date")
                         .HasColumnType("datetime2");
 
+                    b.Property<int>("PaymentMethod")
+                        .HasColumnType("int");
+
                     b.Property<TimeOnly>("EndTime")
                         .HasColumnType("time");
 
@@ -791,6 +794,9 @@ namespace YouthCenterWeb.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
+
+                    b.Property<int>("PaymentMode")
+                        .HasColumnType("int");
 
                     b.Property<double?>("Latitude")
                         .IsRequired()
