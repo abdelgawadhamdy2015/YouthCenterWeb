@@ -6,7 +6,7 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.DTOs
     public class RejectReasonDto
     {
         [Required]
-        [MinLength(5)]
+        [MinLength(2)]
         public string Reason { get; set; } = string.Empty;
     }
 }
