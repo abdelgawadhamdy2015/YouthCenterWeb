@@ -31,6 +31,7 @@ namespace YouthCenterWeb.YouthCenterWeb.Infrastructure.Repositories
                 x.Id != excludeReservationId &&
                 x.StartTime < end && x.EndTime > start &&
                 (x.Status == ReservationStatus.Confirmed ||
+                 x.Status == ReservationStatus.Pending ||
                  (x.Status == ReservationStatus.AwaitingPayment && x.PaymentLockExpiresAt > now)));
 
             if (reservationConflict) return true;
