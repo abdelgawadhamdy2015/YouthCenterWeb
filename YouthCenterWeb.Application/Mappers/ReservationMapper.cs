@@ -86,6 +86,7 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Mappers
             entity.YouthCenterActivityId = updateDto.YouthCenterActivityId;
             entity.Status = updateDto.Status;
             entity.SpecialRequest = updateDto.SpecialRequest;
+            entity.PaymentMethod = updateDto.PaymentMethod;
 
             return entity;
         }
