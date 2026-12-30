@@ -60,11 +60,21 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
             Console.WriteLine($"[OTP] {dto.Email} -> {code}");
 #endif
 
-            await emailService.SendAsync(
+            var emailSent = await emailService.SendAsync(
                 dto.Email,
                 "Your verification code",
                 $"Your verification code is {code}. It expires in {ExpiryMinutes} minutes."
             );
+
+            if (!emailSent)
+            {
+                await otpRepo.DeleteAllForEmailAsync(dto.Email);
+                await otpRepo.SaveChangesAsync();
+                return Fail(
+                    "Unable to send the verification email. Please try again.",
+                    "تعذر إرسال رسالة التحقق. حاول مرة أخرى."
+                );
+            }
 
 #if DEBUG
             return new BaseResponse<object>
