@@ -214,6 +214,8 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
                 }
                 catch (PaymobPaymentGateway.PaymobException ex)
                 {
+                    repo.Delete(entity);
+                    await repo.SaveChangesAsync();
                     Console.WriteLine($"Paymob Create Error [{ex.StatusCode}]: {ex.ResponseBody}");
                     throw new BusinessException(
                         messageAr: "تعذر إنشاء عملية الدفع حالياً. يرجى المحاولة مرة أخرى.",
@@ -221,6 +223,8 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
                 }
                 catch (HttpRequestException ex)
                 {
+                    repo.Delete(entity);
+                    await repo.SaveChangesAsync();
                     Console.WriteLine($"Paymob HTTP Error: {ex.Message}");
                     throw new BusinessException(
                         messageAr: "تعذر الاتصال بخدمة الدفع حالياً.",
