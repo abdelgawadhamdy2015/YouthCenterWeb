@@ -3,7 +3,7 @@ using YouthCenterWeb.YouthCenterWeb.Application.DTOs;
 
 namespace YouthCenterWeb.YouthCenterWeb.Application.Mappers;
 
-using YouthCenterWeb.Domain.Entities;
+using YouthCenterWeb.YouthCenterWeb.Domain.Entities;
 
 
 public class YouthCenterMapper : IMapper<YouthCenter, YouthCenterDto, CreateYouthCenterDto>
