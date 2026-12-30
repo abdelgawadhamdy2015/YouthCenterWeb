@@ -204,7 +204,15 @@ namespace YouthCenterWeb.YouthCenterWeb.Api.Controllers
                 role: User.GetRole(),
                 adminCenterId: User.GetYouthCenterId());
 
-            return NoContent();
+            return Ok(new BaseResponse<object>
+            {
+                Result = 1,
+                Alert = new Alert
+                {
+                    MessageAr = "تم الحذف بنجاح.",
+                    MessageEn = "Deleted successfully."
+                }
+            });
         }
 
         // ── POST api/reservation/{id}/accept ─────────────────────────────────
