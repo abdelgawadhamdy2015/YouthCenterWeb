@@ -38,6 +38,7 @@ public class YouthCenterMapper : IMapper<YouthCenter, YouthCenterDto, CreateYout
             Address = entity.Address,
             Phone = entity.Phone,
             IsActive = entity.IsActive,
+            PaymentMode = entity.PaymentMode,
             Description = entity.Description,
             ActivitiesIds = entity.YouthCenterActivities.Select(a => a.ActivityId).ToList(),
             ActivitiesNames = entity.YouthCenterActivities.Select(a => a.Activity?.NameAr ?? "").ToList(),
@@ -57,7 +58,8 @@ public class YouthCenterMapper : IMapper<YouthCenter, YouthCenterDto, CreateYout
             Address = dto.Address,
             Phone = dto.Phone,
             Description = dto.Description,
-            IsActive = dto.IsActive
+            IsActive = dto.IsActive,
+            PaymentMode = dto.PaymentMode
         };
     }
 
