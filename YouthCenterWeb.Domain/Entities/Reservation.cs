@@ -21,6 +21,8 @@ namespace YouthCenterWeb.YouthCenterWeb.Domain.Entities
 
         public decimal TotalPrice { get; set; }
 
+        public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.Cash;
+
         [Required]
         public ReservationStatus Status { get; set; }
 
