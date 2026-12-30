@@ -13,7 +13,7 @@ namespace YouthCenterWeb.YouthCenterWeb.Api.Controllers;
 [ApiController]
 [Route("api/payment-settings")]
 [Authorize]
-public sealed class PaymentSettingsController(AppDbContext db) : ControllerBase
+public sealed class PaymentSettingsController(AppDbContext db, IConfiguration configuration) : ControllerBase
 {
     [HttpGet("center/{youthCenterId:int}")]
     public async Task<IActionResult> Get(int youthCenterId, CancellationToken cancellationToken)
@@ -24,7 +24,7 @@ public sealed class PaymentSettingsController(AppDbContext db) : ControllerBase
         var center = await db.YouthCenters
             .AsNoTracking()
             .Where(x => x.Id == youthCenterId)
-            .Select(x => new PaymentSettingsResponse(x.Id, x.PaymentMode))
+            .Select(x => new PaymentSettingsResponse(x.Id, x.PaymentMode, configuration.GetValue<bool>("Payments:Enabled")))
             .FirstOrDefaultAsync(cancellationToken);
 
         if (center is null)
@@ -62,10 +62,10 @@ public sealed class PaymentSettingsController(AppDbContext db) : ControllerBase
         return Ok(new BaseResponse<PaymentSettingsResponse>
         {
             Result = 1,
-            Data = new PaymentSettingsResponse(center.Id, center.PaymentMode)
+            Data = new PaymentSettingsResponse(center.Id, center.PaymentMode, configuration.GetValue<bool>("Payments:Enabled"))
         });
     }
 }
 
 public sealed record UpdatePaymentSettingsRequest(int? YouthCenterId, PaymentMode PaymentMode);
-public sealed record PaymentSettingsResponse(int YouthCenterId, PaymentMode PaymentMode);
+public sealed record PaymentSettingsResponse(int YouthCenterId, PaymentMode PaymentMode, bool OnlinePaymentsEnabled);
