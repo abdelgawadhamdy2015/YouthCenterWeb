@@ -14,14 +14,6 @@ namespace YouthCenterWeb.YouthCenterWeb.Api.Controllers
     {
         private int UserId => User.GetUserId();
 
-        [HttpGet]
-        public async Task<IActionResult> GetAll() =>
-            Ok(new BaseResponse<List<NotificationDto>>
-            {
-                Result = 1,
-                Data = await service.GetMineAsync(UserId)
-            });
-
         [HttpGet("unread-count")]
         public async Task<IActionResult> UnreadCount() =>
             Ok(new BaseResponse<int>
