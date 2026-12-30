@@ -140,6 +140,11 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
             entity.TotalPrice = activity.Price * entity.DurationHours ?? 0;
 
             var isStaff = role == UserRole.Admin || role == UserRole.SuperAdmin;
+            if (!isStaff && !Enum.IsDefined(dto.PaymentMethod))
+                throw new BusinessException(
+                    messageAr: "طريقة الدفع المحددة غير صحيحة.",
+                    messageEn: "The selected payment method is invalid.");
+
             var centerPaymentMode = activity.YouthCenter?.PaymentMode ?? PaymentMode.Cash;
             var onlineAllowed = PaymentsEnabled &&
                 centerPaymentMode is PaymentMode.Online or PaymentMode.Both;
