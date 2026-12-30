@@ -13,6 +13,7 @@ namespace YouthCenterWeb.DTOs
         public TimeOnly EndTime { get; set; }
 
         public decimal? TotalPrice { get; set; }
+        public PaymentMethod PaymentMethod { get; set; }
         public string? PaymentUrl { get; set; }
 
         public ReservationStatus Status { get; set; } = ReservationStatus.Pending;
