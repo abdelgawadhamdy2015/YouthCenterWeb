@@ -23,7 +23,7 @@ public class CupRepo(AppDbContext context) : ICupRepo
 
     public async Task<Cup?> GetByIdAsync(int id)
     {
-        return await _context.Cups
+        return await WithRelation()
             .FirstOrDefaultAsync(c => c.Id == id);
     }
 
@@ -31,6 +31,9 @@ public class CupRepo(AppDbContext context) : ICupRepo
     {
         return await _context.Cups
             .Include(c => c.YouthCenterActivity)
+                .ThenInclude(y => y.Activity)
+            .Include(c => c.YouthCenterActivity)
+                .ThenInclude(y => y.YouthCenter)
             .Include(c => c.CreatedByAdmin)
             .Include(c => c.Groups)
                 .ThenInclude(g => g.Teams)
