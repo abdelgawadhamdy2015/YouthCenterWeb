@@ -27,7 +27,7 @@ namespace YouthCenterWeb.YouthCenterWeb.Api.Controllers
 
             );
 
-            if (activities?.Count == 0) return NotFound(new BaseResponse<ActivityDto>
+            if (activities == null || activities.Count == 0) return NotFound(new BaseResponse<ActivityDto>
             {
                 Result = 0,
                 Alert = new Alert
