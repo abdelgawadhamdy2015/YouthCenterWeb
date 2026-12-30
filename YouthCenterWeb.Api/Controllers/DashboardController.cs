@@ -20,15 +20,26 @@ namespace YouthCenterWeb.YouthCenterWeb.Api.Controllers
         public async Task<IActionResult> GetDashboardData()
         {
             DashboardOverviewDto? data;
-            if (User.GetRole() == UserRole.Admin)
-            {
+            var role = User.GetRole();
 
-                data = await service.GetDashboardOverviewDtoAsync(youthCenterId: User.GetYouthCenterId(), userId: null);
+            if (role == UserRole.SuperAdmin)
+            {
+                // Super admins see aggregate data across all youth centers.
+                data = await service.GetDashboardOverviewDtoAsync(
+                    youthCenterId: null,
+                    userId: null);
+            }
+            else if (role == UserRole.Admin)
+            {
+                data = await service.GetDashboardOverviewDtoAsync(
+                    youthCenterId: User.GetYouthCenterId(),
+                    userId: null);
             }
             else
             {
-
-                data = await service.GetDashboardOverviewDtoAsync(userId: User.GetUserId(), youthCenterId: null);
+                data = await service.GetDashboardOverviewDtoAsync(
+                    userId: User.GetUserId(),
+                    youthCenterId: null);
             }
 
             return Ok(new BaseResponse<DashboardOverviewDto>
