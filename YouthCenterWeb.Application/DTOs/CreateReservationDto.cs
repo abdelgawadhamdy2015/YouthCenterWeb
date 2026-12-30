@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using AutoMapper.Configuration.Annotations;
 using Microsoft.AspNetCore.Mvc;
+using YouthCenterWeb.YouthCenterWeb.Domain.Entities;
 
 namespace YouthCenterWeb.Data.DTOs
 {
