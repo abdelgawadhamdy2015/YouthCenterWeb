@@ -108,8 +108,20 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
             if (role == UserRole.Admin && activity.YouthCenterId != adminCenterId)
                 throw new ForbiddenException("Activity does not belong to your center");
 
-            if (role == UserRole.User)
+            if (role == UserRole.User || !dto.UserId.HasValue || dto.UserId.Value <= 0)
                 dto.UserId = userId;
+
+            dto.Date = dto.Date.Date;
+            if (dto.EndTime <= dto.StartTime)
+                throw new BusinessException(
+                    messageAr: "وقت النهاية يجب أن يكون بعد وقت البداية.",
+                    messageEn: "End time must be after start time.");
+
+            if (dto.Date < DateTime.UtcNow.Date ||
+                (dto.Date == DateTime.UtcNow.Date && dto.StartTime <= TimeOnly.FromDateTime(DateTime.UtcNow)))
+                throw new BusinessException(
+                    messageAr: "لا يمكن إنشاء حجز في وقت مضى.",
+                    messageEn: "A reservation cannot be created in the past.");
 
             var conflict = await availabilityRepo.HasConflictAsync(
                 dto.YouthCenterActivityId, dto.Date, dto.StartTime, dto.EndTime);
@@ -127,7 +139,21 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
             entity.TotalPrice = activity.Price * entity.DurationHours ?? 0;
 
             var isStaff = role == UserRole.Admin || role == UserRole.SuperAdmin;
-            var usePayment = !isStaff && PaymentsEnabled;
+            var centerPaymentMode = activity.YouthCenter?.PaymentMode ?? PaymentMode.Cash;
+            var onlineAllowed = PaymentsEnabled &&
+                centerPaymentMode is PaymentMode.Online or PaymentMode.Both;
+            if (!isStaff && dto.PaymentMethod == PaymentMethod.Online && !onlineAllowed)
+                throw new BusinessException(
+                    messageAr: "الدفع الإلكتروني غير متاح لهذا المركز حالياً.",
+                    messageEn: "Online payment is not available for this center.");
+
+            if (!isStaff && dto.PaymentMethod == PaymentMethod.Cash &&
+                centerPaymentMode == PaymentMode.Online)
+                throw new BusinessException(
+                    messageAr: "هذا المركز يقبل الدفع الإلكتروني فقط.",
+                    messageEn: "This center accepts online payment only.");
+
+            var usePayment = !isStaff && dto.PaymentMethod == PaymentMethod.Online && onlineAllowed;
 
             if (isStaff)
             {
