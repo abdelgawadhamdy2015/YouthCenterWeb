@@ -117,8 +117,9 @@ namespace YouthCenterWeb.YouthCenterWeb.Application.Services
                     messageAr: "وقت النهاية يجب أن يكون بعد وقت البداية.",
                     messageEn: "End time must be after start time.");
 
-            if (dto.Date < DateTime.UtcNow.Date ||
-                (dto.Date == DateTime.UtcNow.Date && dto.StartTime <= TimeOnly.FromDateTime(DateTime.UtcNow)))
+            var nowCairo = CairoClock.Now;
+            if (dto.Date.Date < nowCairo.Date ||
+                (dto.Date.Date == nowCairo.Date && dto.StartTime <= TimeOnly.FromDateTime(nowCairo)))
                 throw new BusinessException(
                     messageAr: "لا يمكن إنشاء حجز في وقت مضى.",
                     messageEn: "A reservation cannot be created in the past.");
